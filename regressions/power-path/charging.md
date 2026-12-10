@@ -2,6 +2,14 @@
 
 本回归针对已绘制的 TLC555 单灯电路。它读取嘉立创 EDA 导出的 JLCEDA 原理图网表和基于该网表仿真的 LED 电流，检查充电器在灯持续呼吸时是否能进入终止状态。运行只用 Python 3 标准库。
 
+从仓库根目录冷打开归档工程，并运行充电与切换两组用例。此联合入口还需要 ngspice 可执行文件或共享库。
+
+~~~sh
+python3 regressions/power-path/run.py --cli "$eda_cli" --out rerun-power
+~~~
+
+已取得同次原生网表、负载波形和求解报告时，可给联合入口传入 `--netlist`、`--waveform`、`--waveform-report` 离线复算。
+
 ```sh
 python3 charge.py --netlist production/schematic-netlist.json --waveform simulation/last-cycle.csv --out charge
 python3 check-entry.py --netlist production/schematic-netlist.json --waveform simulation/last-cycle.csv --out negative

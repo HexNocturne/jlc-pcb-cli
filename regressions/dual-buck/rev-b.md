@@ -2,6 +2,12 @@
 
 `rev-b.py` 从同版 PCB 的原生网表和生产文件提取模型输入。使用正式工程夹具回归时，分别通过 LCEDA 专业版内置 CLI 打开 Rev A、Rev B 临时副本。生产文件 DFM、原生 ERC/DRC、网表逐脚比对和功率回路核验均须通过。
 
+在仓库根目录运行。该入口按夹具的电路与功率级签名验收。使用其他版本的同一测试板时传入 `--project`。离线复算用 `--a-native`、`--b-native`，也可按采集哈希校验已生成的铜阻报告。
+
+~~~sh
+.venv/bin/python regressions/dual-buck/rev-b.py --cli "$eda_cli" --out work/pdu-rev-b-001
+~~~
+
 | 试验 | 取值或判定 |
 |---|---|
 | PG 保持与撤销 | 9/12/15 V 六向切档，每路 1 A，J3.1 空载 |

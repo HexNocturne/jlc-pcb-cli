@@ -5,7 +5,8 @@ import json
 import runpy
 from pathlib import Path
 
-from shapely.geometry import box
+from shapely.affinity import rotate
+from shapely.geometry import Point, box
 from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent
@@ -31,7 +32,8 @@ def pin(ref, k, net, x, y):
     )
 
 
-for idx, (ref, num) in enumerate(spec["thermalPads"]):
+for idx, thermal in enumerate(spec["thermalPads"]):
+    ref, num = thermal["ref"], thermal["pin"]
     x = idx * 15
     pin(ref, num, "GND", x, 0)
     for i in range(4):
@@ -113,6 +115,107 @@ assert checks["contact_path"](toe_copper, long_land, near_land, 0.7, 0.1)
 assert not checks["contact_path"](
     toe_copper, dict(long_land, angleDeg=0), near_land, 0.7, 0.1
 )
+# Independent geometry with one converter, different pin identifiers and a
+# rotated rectangular array on a net other than the common ground.
+single = copy.deepcopy(spec["cells"][0])
+single.update(
+    inputPins=["VIN-A"], returnPins=["RTN"], switchPins=["PHASE"], returnNet="RETURN"
+)
+for key in ("bulkCap", "bulkCapPositivePin", "bulkCapGroundPin"):
+    single.pop(key)
+alternate = {
+    "ground": "GND",
+    "loop": spec["loop"],
+    "cells": [single],
+    "thermalPads": [
+        dict(
+            ref="U2",
+            pin="EP",
+            net="THERMAL",
+            rows=2,
+            columns=3,
+            pitchXmm=0.46,
+            pitchYmm=0.62,
+            holeMm=0.2,
+            viaPadMm=0.36,
+        )
+    ],
+}
+mappings = {"11": "VIN-A", "15": "RTN", "1": "PHASE", "17": "EP"}
+keep = {
+    "U2": set(mappings),
+    "C11": {"1", "2"},
+    "L1": {"1", "2"},
+}
+alternate_pads = []
+for p in pads:
+    if p["pin"] not in keep.get(p["ref"], set()):
+        continue
+    row = copy.deepcopy(p)
+    if p["ref"] == "U2":
+        row["pin"] = mappings[p["pin"]]
+    if row["pin"] == "EP":
+        row.update(net="THERMAL", angleDeg=90)
+    elif row["net"] == "GND":
+        row["net"] = "RETURN"
+    alternate_pads.append(row)
+alternate_vias, alternate_barrels = [], []
+for column in range(3):
+    for row in range(2):
+        q = rotate(
+            Point(15 + (column - 1) * 0.46, (row - 0.5) * 0.62), 90, origin=(15, 0)
+        )
+        alternate_vias.append(
+            dict(
+                id=f"alt-{column}-{row}",
+                x=q.x,
+                y=q.y,
+                holeMm=0.2,
+                diameterMm=0.36,
+                viaType=0,
+                net="THERMAL",
+            )
+        )
+        alternate_barrels.append((q.x, q.y, 0.2, "THERMAL", True))
+alternate_copper = {
+    **copper,
+    ("RETURN", 1): copper["GND", 1],
+    ("THERMAL", 2): box(13, -2, 17, 2),
+}
+requested_nets = checks["requested_nets"]
+assert set(requested_nets(alternate)) == {
+    "GND",
+    "RETURN",
+    "THERMAL",
+    "VPD",
+    "SW5",
+    "VOUT5",
+}
+result = assess(
+    alternate,
+    dict(pads=alternate_pads, vias=alternate_vias),
+    alternate_copper,
+    alternate_barrels,
+    500,
+)
+assert not result["findings"]
+assert result["thermalArrays"][0]["verifiedBarrels"] == 6
+assert {p["pin"] for p in result["cells"][0]["topCopperPaths"]} == {
+    "VIN-A",
+    "RTN",
+    "PHASE",
+}
+assert result["cells"][0]["hullMm2"] is not None
+assert result["inductorAxisChecks"] == []
+missing = copy.deepcopy(alternate)
+del missing["cells"][0]["inputPins"]
+try:
+    requested_nets(missing)
+except KeyError as exc:
+    assert exc.args == ("inputPins",)
+else:
+    raise AssertionError("missing function-to-pin binding went undetected")
 print(
-    "two buck cells, 48 barrels, seven geometry faults and elongated pad contacts verified"
+    "two-cell baseline and geometric faults verified; "
+    "single-cell alternate pins, return net and rotated 2×3 thermal grid verified"
 )

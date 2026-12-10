@@ -1,4 +1,4 @@
-"""Check a dual-buck layout against native pads, actual CAM copper and plated holes."""
+"""Check declared buck power paths and thermal vias against native pads and CAM."""
 
 import argparse
 import heapq
@@ -14,6 +14,104 @@ from shapely.prepared import prep
 
 HERE = Path(__file__).resolve().parent
 MIL = 0.0254
+PATH_LIMITS = ("maxArmMm", "maxBulkArmMm", "maxHullMm2", "minCorridorWidthMm")
+PIN_GROUPS = ("inputPins", "returnPins", "switchPins")
+
+
+def required_text(row, key):
+    value = row[key]
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{key}: expected a nonempty string")
+    return value
+
+
+def pin_number(pin):
+    if isinstance(pin, bool) or not isinstance(pin, (str, int)) or not str(pin).strip():
+        raise ValueError("pin identifiers must be nonempty strings or integers")
+    return str(pin)
+
+
+def number(value, key, low=0, high=math.inf, inclusive=False):
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < low
+        or (not inclusive and value == low)
+        or value > high
+    ):
+        raise ValueError(f"{key}: invalid numeric limit")
+    return value
+
+
+def requested_nets(spec):
+    """Validate project bindings before looking up any PCB geometry."""
+    ground = required_text(spec, "ground")
+    cells = spec.get("cells", [])
+    thermal = spec.get("thermalPads", [])
+    if not cells and not thermal and "minBottomGroundFraction" not in spec:
+        raise ValueError(
+            "declare at least one power path, thermal pad or plane-area limit"
+        )
+    if "minBottomGroundFraction" in spec:
+        number(spec["minBottomGroundFraction"], "minBottomGroundFraction", high=1)
+    nets, regulators, inductors, pads = {ground}, set(), set(), set()
+    for entry in thermal:
+        ref, pin = required_text(entry, "ref"), pin_number(entry["pin"])
+        if (ref, pin) in pads:
+            raise ValueError(f"duplicate thermal pad {ref}.{pin}")
+        pads.add((ref, pin))
+        nets.add(required_text(entry, "net"))
+        for key in ("rows", "columns"):
+            if type(entry[key]) is not int or entry[key] < 1:
+                raise ValueError(f"{key}: expected a positive integer")
+        for key in ("pitchXmm", "pitchYmm", "holeMm", "viaPadMm"):
+            number(entry[key], key)
+        if entry["holeMm"] >= entry["viaPadMm"]:
+            raise ValueError(f"{ref}.{pin}: via land must exceed drill diameter")
+    for cell in cells:
+        ref = required_text(cell, "regulator")
+        coil = required_text(cell, "inductor")
+        if ref in regulators or coil in inductors:
+            raise ValueError("regulator and inductor bindings must be unique")
+        regulators.add(ref)
+        inductors.add(coil)
+        nets.update(
+            required_text(cell, key)
+            for key in ("inputNet", "returnNet", "switchNet", "outputNet")
+        )
+        for key in PIN_GROUPS:
+            pin_group = cell[key]
+            if not isinstance(pin_group, list) or not pin_group:
+                raise ValueError(f"{ref}.{key}: declare at least one pin")
+            if len(set(map(pin_number, pin_group))) != len(pin_group):
+                raise ValueError(f"{ref}.{key}: repeated pin")
+        required_text(cell, "inputCap")
+        for key in (
+            "capPositivePin",
+            "capGroundPin",
+            "inductorSwitchPin",
+            "inductorOutputPin",
+        ):
+            pin_number(cell[key])
+        if "bulkCap" in cell:
+            required_text(cell, "bulkCap")
+            pin_number(cell["bulkCapPositivePin"])
+            pin_number(cell["bulkCapGroundPin"])
+        limits = cell.get("loop", spec.get("loop", {}))
+        for key in PATH_LIMITS:
+            if key != "maxBulkArmMm" or "bulkCap" in cell:
+                number(limits[key], key)
+    for rule in spec.get("inductorAxisChecks", []):
+        pair = rule["inductors"]
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError("inductors: expected a pair")
+        a, b = pair
+        if a == b or not {a, b} <= inductors:
+            raise ValueError("axis check requires two distinct, declared inductors")
+        number(rule["targetDeg"], "targetDeg", high=90, inclusive=True)
+        number(rule["toleranceDeg"], "toleranceDeg", high=90, inclusive=True)
+    return sorted(nets)
 
 
 def xy(row):
@@ -129,7 +227,7 @@ def contact_path(copper, start_pad, end_pad, length, width):
 
 
 def assess(spec, snap, planes, barrels, board_area):
-    issues, arrays, loops, axes = [], [], [], []
+    issues, arrays, loops, axes = [], [], [], {}
     ground = spec["ground"]
     lookup = {}
     for p in snap["pads"]:
@@ -153,15 +251,23 @@ def assess(spec, snap, planes, barrels, board_area):
     def copper(net, layer):
         return planes.get((net, layer), MultiPoint([]))
 
-    bottom = copper(ground, 2)
-    islands = list(bottom.geoms) if bottom.geom_type == "MultiPolygon" else [bottom]
-    main = max(islands, key=lambda s: s.area)
-    fraction = main.area / board_area
-    if fraction < spec["minBottomGroundFraction"]:
+    def largest_bottom(net):
+        sheet = copper(net, 2)
+        return (
+            max(sheet.geoms, key=lambda g: g.area)
+            if sheet.geom_type == "MultiPolygon"
+            else sheet
+        )
+
+    fraction = largest_bottom(ground).area / board_area
+    if fraction < spec.get("minBottomGroundFraction", 0):
         flag("BOTTOM_PLANE_AREA", ground, actual=fraction)
-    drill, diameter, pitch = (spec[k] for k in ("holeMm", "viaPadMm", "pitchMm"))
-    for ref, pin in spec["thermalPads"]:
-        ep = pad(ref, pin, ground)
+    for entry in spec.get("thermalPads", []):
+        ref, pin, net = entry["ref"], entry["pin"], entry["net"]
+        rows, columns = entry["rows"], entry["columns"]
+        drill, diameter = entry["holeMm"], entry["viaPadMm"]
+        main = largest_bottom(net)
+        ep = pad(ref, pin, net)
         cx, cy = xy(ep)
         shape, w, h, *_ = ep["shapeMil"]
         if shape != "RECT":
@@ -173,29 +279,34 @@ def assess(spec, snap, planes, barrels, board_area):
         )
         holes = [v for v in snap["vias"] if land.covers(Point(xy(v)))]
         verified = 0
-        for i in range(4):
-            for j in range(4):
+        matched = set()
+        for i in range(columns):
+            for j in range(rows):
                 target = rotate(
-                    Point(cx + (i - 1.5) * pitch, cy + (j - 1.5) * pitch),
+                    Point(
+                        cx + (i - (columns - 1) / 2) * entry["pitchXmm"],
+                        cy + (j - (rows - 1) / 2) * entry["pitchYmm"],
+                    ),
                     ep["angleDeg"],
                     origin=(cx, cy),
                 )
                 near = [v for v in holes if target.distance(Point(xy(v))) <= 0.02]
-                if len(near) != 1:
+                if len(near) != 1 or near[0]["id"] in matched:
                     flag("GRID_POSITION", ref, list(target.coords[0]), hits=len(near))
                     continue
                 v = near[0]
+                matched.add(v["id"])
                 point = Point(xy(v))
                 rings = [
                     d
                     for d in barrels
                     if point.distance(Point(d[:2])) <= 0.004
                     and abs(d[2] - drill) <= 0.004
-                    and d[3] == ground
+                    and d[3] == net
                     and d[4]
                 ]
                 if (
-                    v["net"] != ground
+                    v["net"] != net
                     or v["viaType"] not in (0, 2)
                     or abs(v["holeMm"] - drill) > 0.004
                     or abs(v["diameterMm"] - diameter) > 0.004
@@ -207,46 +318,58 @@ def assess(spec, snap, planes, barrels, board_area):
                     or main.is_empty
                     or main.distance(point) > drill / 2 + 0.004
                 ):
-                    flag("NO_GROUND_BARREL_TO_PLANE", ref, xy(v), via=v["id"])
+                    flag(
+                        "NO_GROUND_BARREL_TO_PLANE"
+                        if net == ground
+                        else "NO_BARREL_TO_PLANE",
+                        ref,
+                        xy(v),
+                        via=v["id"],
+                    )
                 else:
                     verified += 1
-        if len(holes) != 16:
-            flag("GRID_COUNT", ref, [cx, cy], actual=len(holes))
+        if len(holes) != rows * columns:
+            flag(
+                "GRID_COUNT", ref, [cx, cy], actual=len(holes), expected=rows * columns
+            )
         arrays.append(
             dict(
                 ref=ref,
                 pin=pin,
                 centerMm=[cx, cy],
+                net=net,
+                rows=rows,
+                columns=columns,
                 nativeVias=len(holes),
                 verifiedBarrels=verified,
             )
         )
 
-    for cell in spec["cells"]:
+    for cell in spec.get("cells", []):
         ref, cap, coil = cell["regulator"], cell["inputCap"], cell["inductor"]
-        limits = spec["loop"]
-        # TPS62130A RGT pin functions; both PVIN and PGND pins must be connected locally.
-        power = [pad(ref, i, cell["inputNet"]) for i in (11, 12)]
-        ret = [pad(ref, i, ground) for i in (15, 16)]
-        sw = [pad(ref, i, cell["switchNet"]) for i in (1, 2, 3)]
-        plus = pad(cap, cell["capPositivePin"], cell["inputNet"])
-        minus = pad(cap, cell["capGroundPin"], ground)
-        bulk_plus = pad(cell["bulkCap"], cell["capPositivePin"], cell["inputNet"])
-        bulk_minus = pad(cell["bulkCap"], cell["capGroundPin"], ground)
+        limits = cell.get("loop", spec.get("loop", {}))
+        input_net, return_net = cell["inputNet"], cell["returnNet"]
+        power = [pad(ref, i, input_net) for i in cell["inputPins"]]
+        ret = [pad(ref, i, return_net) for i in cell["returnPins"]]
+        sw = [pad(ref, i, cell["switchNet"]) for i in cell["switchPins"]]
+        plus = pad(cap, cell["capPositivePin"], input_net)
+        minus = pad(cap, cell["capGroundPin"], return_net)
         swpad = pad(coil, cell["inductorSwitchPin"], cell["switchNet"])
         outpad = pad(coil, cell["inductorOutputPin"], cell["outputNet"])
         dx, dy = outpad["x"] - swpad["x"], outpad["y"] - swpad["y"]
         if math.hypot(dx, dy) < 0.1:
             raise ValueError(f"{coil}: degenerate terminal axis")
-        axes.append(math.degrees(math.atan2(dy, dx)) % 180)
+        axes[coil] = math.degrees(math.atan2(dy, dx)) % 180
         paths, hot_points = [], []
-        for target, pins, branch in [
-            (plus, power, "PVIN"),
-            (minus, ret, "PGND"),
-            (swpad, sw, "SW"),
-            (bulk_plus, power, "BULK_PVIN"),
-            (bulk_minus, ret, "BULK_PGND"),
-        ]:
+        branches = [(plus, power, "PVIN"), (minus, ret, "PGND"), (swpad, sw, "SW")]
+        bulk = cell.get("bulkCap")
+        if bulk:
+            bulk_plus = pad(bulk, cell["bulkCapPositivePin"], input_net)
+            bulk_minus = pad(bulk, cell["bulkCapGroundPin"], return_net)
+            branches.extend(
+                [(bulk_plus, power, "BULK_PVIN"), (bulk_minus, ret, "BULK_PGND")]
+            )
+        for target, pins, branch in branches:
             for p in pins:
                 path = contact_path(
                     copper(p["net"], 1),
@@ -279,7 +402,8 @@ def assess(spec, snap, planes, barrels, board_area):
                         hot_points.extend(path)
         area = (
             MultiPoint(hot_points).convex_hull.area
-            if sum(p["branch"] in ("PVIN", "PGND") for p in paths) == 4
+            if sum(p["branch"] in ("PVIN", "PGND") for p in paths)
+            == len(power) + len(ret)
             else None
         )
         if area is not None and area > limits["maxHullMm2"]:
@@ -288,36 +412,40 @@ def assess(spec, snap, planes, barrels, board_area):
             dict(
                 regulator=ref,
                 inputCap=cap,
-                bulkCap=cell["bulkCap"],
+                bulkCap=bulk,
                 inductor=coil,
                 hullMm2=area,
                 topCopperPaths=paths,
             )
         )
-    if len(axes) != 2:
-        raise ValueError("expected two buck cells")
-    error = abs(90 - abs(axes[0] - axes[1]))
-    if error > spec["orthogonalityToleranceDeg"]:
-        flag(
-            "INDUCTOR_AXES",
-            ",".join(c["inductor"] for c in spec["cells"]),
-            orthogonalityErrorDeg=error,
-        )
+    angle_checks = []
+    for rule in spec.get("inductorAxisChecks", []):
+        a, b = rule["inductors"]
+        difference = abs(axes[a] - axes[b])
+        angle = min(difference, 180 - difference)
+        error = abs(angle - rule["targetDeg"])
+        angle_checks.append(dict(**rule, actualDeg=angle, errorDeg=error))
+        if error > rule["toleranceDeg"]:
+            flag(
+                "INDUCTOR_AXES",
+                f"{a},{b}",
+                actualDeg=angle,
+                targetDeg=rule["targetDeg"],
+                errorDeg=error,
+            )
     return dict(
         findings=issues,
         thermalArrays=arrays,
         cells=loops,
-        inductorTerminalAxesDeg=axes,
-        orthogonalityErrorDeg=error,
+        inductorTerminalAxesDeg=list(axes.values()),
+        inductorAxisChecks=angle_checks,
         largestBottomGroundFraction=fraction,
     )
 
 
 def assess_snapshot(spec, snap, report):
     """Validate already acquired CAM and pads without reopening the editor."""
-    nets = {spec["ground"]}
-    for cell in spec["cells"]:
-        nets.update(cell[k] for k in ("inputNet", "switchNet", "outputNet"))
+    nets = requested_nets(spec)
     report["documentUuid"] = snap["documentUuid"]
     if not snap["cam"]:
         raise ValueError(snap.get("camError") or "missing CAM")
@@ -368,30 +496,7 @@ def main():
     report = {"status": "incomplete"}
     try:
         spec = json.loads(Path(args.spec).read_text())
-        if not spec["thermalPads"] or len(set(map(tuple, spec["thermalPads"]))) != len(
-            spec["thermalPads"]
-        ):
-            raise ValueError("thermal pad list empty or duplicated")
-        positive_limits = [
-            spec[k]
-            for k in ("pitchMm", "holeMm", "viaPadMm", "minBottomGroundFraction")
-        ]
-        positive_limits.extend(
-            spec["loop"][k]
-            for k in ("maxArmMm", "maxBulkArmMm", "maxHullMm2", "minCorridorWidthMm")
-        )
-        if any(not math.isfinite(n) or n <= 0 for n in positive_limits):
-            raise ValueError("expected finite positive dimensional limits")
-        if (
-            not 0 <= spec["orthogonalityToleranceDeg"] < 90
-            or spec["minBottomGroundFraction"] > 1
-        ):
-            raise ValueError("invalid angle tolerance or board-area fraction")
-        if len(spec["cells"]) != 2 or len({c["regulator"] for c in spec["cells"]}) != 2:
-            raise ValueError("two distinct regulator cells required")
-        nets = {spec["ground"]}
-        for c in spec["cells"]:
-            nets.update(c[k] for k in ("inputNet", "switchNet", "outputNet"))
+        nets = requested_nets(spec)
         invoke = runpy.run_path(str(HERE / "repair-pcb.py"))["invoke"]
         reader = (HERE / "read-integrity.js").read_text()
         arguments = dict(

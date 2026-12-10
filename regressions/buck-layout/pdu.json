@@ -1,12 +1,115 @@
 {
   "ground": "GND",
-  "thermalPads": [["U1","0"],["U2","17"],["U3","17"]],
-  "pitchMm": 0.4, "holeMm": 0.2, "viaPadMm": 0.36,
+  "thermalPads": [
+    {
+      "ref": "U1",
+      "pin": "0",
+      "net": "GND",
+      "rows": 4,
+      "columns": 4,
+      "pitchXmm": 0.4,
+      "pitchYmm": 0.4,
+      "holeMm": 0.2,
+      "viaPadMm": 0.36
+    },
+    {
+      "ref": "U2",
+      "pin": "17",
+      "net": "GND",
+      "rows": 4,
+      "columns": 4,
+      "pitchXmm": 0.4,
+      "pitchYmm": 0.4,
+      "holeMm": 0.2,
+      "viaPadMm": 0.36
+    },
+    {
+      "ref": "U3",
+      "pin": "17",
+      "net": "GND",
+      "rows": 4,
+      "columns": 4,
+      "pitchXmm": 0.4,
+      "pitchYmm": 0.4,
+      "holeMm": 0.2,
+      "viaPadMm": 0.36
+    }
+  ],
   "minBottomGroundFraction": 0.3,
-  "orthogonalityToleranceDeg": 1.0,
-  "loop": {"maxArmMm": 4.0, "maxBulkArmMm": 7.0, "maxHullMm2": 8.0, "minCorridorWidthMm": 0.1},
+  "loop": {
+    "maxArmMm": 4.0,
+    "maxBulkArmMm": 7.0,
+    "maxHullMm2": 8.0,
+    "minCorridorWidthMm": 0.1
+  },
   "cells": [
-    {"regulator":"U2", "inputCap":"C11", "bulkCap":"C12", "inductor":"L1", "inputNet":"VPD", "switchNet":"SW5", "outputNet":"VOUT5", "capPositivePin":"1", "capGroundPin":"2", "inductorSwitchPin":"1", "inductorOutputPin":"2"},
-    {"regulator":"U3", "inputCap":"C21", "bulkCap":"C22", "inductor":"L2", "inputNet":"VPD", "switchNet":"SW3V3", "outputNet":"VOUT3V3", "capPositivePin":"1", "capGroundPin":"2", "inductorSwitchPin":"1", "inductorOutputPin":"2"}
+    {
+      "regulator": "U2",
+      "inputCap": "C11",
+      "bulkCap": "C12",
+      "inductor": "L1",
+      "inputNet": "VPD",
+      "switchNet": "SW5",
+      "outputNet": "VOUT5",
+      "capPositivePin": "1",
+      "capGroundPin": "2",
+      "inductorSwitchPin": "1",
+      "inductorOutputPin": "2",
+      "returnNet": "GND",
+      "inputPins": [
+        11,
+        12
+      ],
+      "returnPins": [
+        15,
+        16
+      ],
+      "switchPins": [
+        1,
+        2,
+        3
+      ],
+      "bulkCapPositivePin": "1",
+      "bulkCapGroundPin": "2"
+    },
+    {
+      "regulator": "U3",
+      "inputCap": "C21",
+      "bulkCap": "C22",
+      "inductor": "L2",
+      "inputNet": "VPD",
+      "switchNet": "SW3V3",
+      "outputNet": "VOUT3V3",
+      "capPositivePin": "1",
+      "capGroundPin": "2",
+      "inductorSwitchPin": "1",
+      "inductorOutputPin": "2",
+      "returnNet": "GND",
+      "inputPins": [
+        11,
+        12
+      ],
+      "returnPins": [
+        15,
+        16
+      ],
+      "switchPins": [
+        1,
+        2,
+        3
+      ],
+      "bulkCapPositivePin": "1",
+      "bulkCapGroundPin": "2"
+    }
+  ],
+  "inductorAxisChecks": [
+    {
+      "inductors": [
+        "L1",
+        "L2"
+      ],
+      "targetDeg": 90,
+      "toleranceDeg": 1.0
+    }
   ]
 }
