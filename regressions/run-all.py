@@ -54,6 +54,7 @@ def main():
     checks.append(("power-path", root / "power-path/run.py", power_path_args))
     checks.extend(
         [
+            ("buck-layout-model", root / "buck-layout/model.py", []),
             ("slot-model", root / "production/slot-model.py", []),
             ("circuit-intent-model", root / "circuit-intent-model.py", []),
             ("impedance-model", root / "impedance-model.py", []),

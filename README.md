@@ -34,6 +34,7 @@ session_id='替换为目标会话 ID'
 | [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距，并解析接口壳脚的绝对坐标 G85 长槽。 |
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |
 | [铺铜压降分析](references/plane-power.md)与[瓶颈修复](references/plane-repair.md) | 给定源电压、供电和地端口及各负载电流，联合计算铜面与孔壁压降。先在副本试算加宽铜颈、调整热焊辐条或增加并联孔的收益；确认具体方案后才改板，重跑 DRC 并对比负载端电压。 |
+| [双路降压布局](references/buck-layout.md) | 从原生焊盘和生产铜图检查两路输入换流回路、SW、电感端子轴角、地平面与 4 × 4 热孔。 |
 | [电路仿真](references/simulation.md) | 从原理图提取电连接，明确模型、激励和判据，通过 ngspice 核验工作点、交流或瞬态响应。 |
 | [充电终止与 USB 电源切换](references/charge-switch.md) | 用单节锂电 555 实板原理图和实际灯波形检验 CC/CV 终止、再充电、Type-C 插拔压降和反向电流。 |
 

@@ -109,6 +109,7 @@ for (const o of await eda.pcb_PrimitiveVia.getAll()) {
       y: mm(raw?.centerY ?? o.y),
       holeMm: mm(raw?.holeDiameter ?? o.holeDiameter),
       viaType: o.viaType,
+      ...(__CLI__.args.powerLayout ? {diameterMm: mm(raw?.viaDiameter ?? o.diameter)} : {}),
     });
 }
 for (const api of [eda.pcb_PrimitiveFill, eda.pcb_PrimitivePour]) {
@@ -128,6 +129,7 @@ if (rails.size) {
       id: p.primitiveId,
       ref,
       pin: p.padNumber,
+      ...(__CLI__.args.powerLayout ? {shapeMil: p.pad, angleDeg: p.rotation ?? 0} : {}),
       net: p.net,
       layer: p.layer,
       x: mm(p.x),

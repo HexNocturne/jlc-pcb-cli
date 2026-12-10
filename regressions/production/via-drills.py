@@ -61,6 +61,20 @@ def fault(source, target, defect):
     assert len(modified) == (1 if defect == "subset" else 2), modified
 
 
+def clear_top_land(source, target):
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(target, "w") as dst:
+        top = "Gerber_TopLayer.GTL"
+        assert top in src.namelist()
+        for info in src.infolist():
+            data = src.read(info)
+            if info.filename == top:
+                assert b"%FSLAX45Y45*%" in data and b"%MOMM*%" in data
+                assert b"ADD888" not in data and data.count(b"M02*") == 1
+                data = data.replace(b"%MOMM*%", b"%MOMM*%\n%ADD888C,1.2*%")
+                data = data.replace(b"M02*", b"%LPC*%\nD888*\nX406400Y419100D03*\nM02*")
+            dst.writestr(info, data)
+
+
 def check(folder, name, archive, ipc, layers, expected, options=()):
     out = folder / (name + ".json")
     proc = subprocess.run(
@@ -143,6 +157,51 @@ def run(cli, out, layers):
     )
     summary = {"clean": coverage, "close": issue}
     if layers == 4:
+        # An SMD terminal may share a test coordinate with a real plated via.
+        lines = ipc.read_text().splitlines(keepends=True)
+        via_line = next(x for x in lines if x.startswith("317VCC"))
+        pad = (
+            "327VCC              C101  -1         PA01"
+            + via_line[41:57]
+            + "X0440Y0440R000 S2\n"
+        )
+
+        def with_probes(name, rows, expected):
+            path = folder / (name + ".356")
+            end = next(i for i, x in enumerate(lines) if x.startswith("999"))
+            path.write_text("".join(lines[:end] + rows + lines[end:]))
+            return check(folder, name, base, path, layers, expected)
+
+        centered = with_probes("via-in-pad", [pad], [])
+        assert centered["coverage"]["verifiedViaInPadProbes"] == 1
+        cleared = folder / "removed-land.zip"
+        clear_top_land(base, cleared)
+        removed = check(
+            folder,
+            "removed-land",
+            cleared,
+            folder / "via-in-pad.356",
+            layers,
+            ["MISSING_CONTACT", "OPEN"],
+        )
+        assert any(
+            i.get("ref") == "C101" and i.get("pin") == "1" for i in removed["issues"]
+        ), removed["issues"]
+        too_large = pad.replace("X0440Y0440", "X2400Y2400")
+        with_probes("missing-land", [too_large], ["MISSING_CONTACT"])
+        wrong = pad.replace("327VCC", "327GND")
+        mismatch = with_probes("wrong-net-land", [wrong], ["SHORT", "OPEN"])
+        assert any(set(i.get("nets", [])) == {"VCC", "GND"} for i in mismatch["issues"])
+        # Touching metal from one NC lead gets a single label; foreign NC leads stay distinct.
+        nc = pad.replace("327VCC", "327N/C")
+        different = nc.replace("C101  -1", "C101  -2")
+        same = with_probes("compound-nc", [nc, nc], ["SHORT"])
+        separate = with_probes("separate-nc", [nc, different], ["SHORT"])
+        assert (
+            len(same["issues"][0]["nets"]) == 2
+            and len(separate["issues"][0]["nets"]) == 3
+        )
+        summary["viaInPadProbes"] = centered["coverage"]["verifiedViaInPadProbes"]
         limit = folder / "offset-limit.zip"
         fault(base, limit, "offset-limit")
         assert (

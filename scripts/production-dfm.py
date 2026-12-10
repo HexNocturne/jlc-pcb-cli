@@ -16,6 +16,7 @@ from gerbonara import ExcellonFile, GerberFile
 from gerbonara import graphic_primitives as gp
 from gerbonara.ipc356 import Netlist
 from gerbonara.utils import MM
+from shapely.affinity import rotate, scale
 from shapely import make_valid
 from shapely.geometry import GeometryCollection, LineString, Point, Polygon
 from shapely.ops import nearest_points, polygonize_full, unary_union
@@ -107,7 +108,9 @@ def parse_drill(data, plated):
             if "G85" in line and not line.startswith(";"):
                 match = slot.fullmatch(line)
                 if not absolute or not match:
-                    raise ValueError("unsupported G85 slot coordinate mode or syntax: " + line)
+                    raise ValueError(
+                        "unsupported G85 slot coordinate mode or syntax: " + line
+                    )
                 start, end = match.groups()
                 lines.extend(["G00" + start, "M15", "G01" + end, "M16", "G05"])
             else:
@@ -491,6 +494,9 @@ def run(
     via_coverage, verified_hits = via_drill_checks(
         records, round_drills, drill_names, via_gap_mm, issue
     )
+    via_keys = list(set(verified_hits.values()))
+    via_tree = STRtree([Point(x, y) for x, y, _, _ in via_keys])
+    via_in_pad_probes = 0
     by_net = defaultdict(dict)
     by_island = defaultdict(dict)
     npth = [h for h, plated in holes if not plated]
@@ -530,6 +536,37 @@ def run(
             else:
                 raise ValueError("unrecognized IPC access layer " + str(side))
             ids = touched(p.buffer(IPC_TOL), indices)
+            # LCEDA places the SMD test coordinate inside a center-drilled via-in-pad.
+            # Require a verified plated drill and actual surrounding copper on the access face.
+            if not ids and r.w and side in (1, len(layers)):
+                near = via_tree.query(
+                    p, predicate="dwithin", distance=IPC_TOL + ROUNDING_EPS_MM
+                )
+                if len(near) == 1:
+                    key = via_keys[int(near[0])]
+                    # IPC lists land dimensions in local axes. An ellipse contained within
+                    # the land also fits roundrect/oval pads. Discount all physical drill
+                    # openings: large capacitor lands often contain multiple thermal vias.
+                    rx, ry = 0.45 * MM(r.w, r.unit), 0.45 * MM(r.h or r.w, r.unit)
+                    if min(rx, ry) > key[2] / 2 + IPC_TOL:
+                        ellipse = rotate(
+                            scale(p.buffer(1, quad_segs=24), rx, ry, origin=p),
+                            r.rotation or 0,
+                            origin=p,
+                            use_radians=True,
+                        )
+                        sample = ellipse.difference(cut)
+                        ids = [
+                            i
+                            for i in round_contacts[key]
+                            if offsets[side - 1]
+                            <= i
+                            < (offsets[side] if side < len(layers) else len(copper))
+                            and sample.area > 0.25 * ellipse.area
+                            and sample.difference(copper[i]).area < 0.01 * sample.area
+                        ]
+                        if ids:
+                            via_in_pad_probes += 1
         roots = {root(i) for i in ids}
         if not roots:
             issue("MISSING_CONTACT", **probe)
@@ -537,11 +574,17 @@ def run(
         if len(roots) > 1:
             issue("AMBIGUOUS_CONTACT", **probe)
             continue
-        net = r.net_name or (
-            "NC:" + str(r.ref_des) + ":" + probe["pin"] + ":" + str(pos(p))
+        # Compound IC leads can emit two IPC records for the same unconnected pin.
+        # Keep every other unconnected pin electrically independent.
+        nc_id = (
+            f"NC:{r.ref_des}:{probe['pin']}"
+            if r.ref_des and probe["pin"]
+            else f"NC:{pos(p)}"
         )
+        net = r.net_name or nc_id
         group = roots.pop()
-        by_net[net][group] = probe
+        if r.net_name:
+            by_net[net][group] = probe
         by_island[group][net] = probe
     # Provide the same post-drill geometry and IPC-derived net identities to the SI check.
     if inspect_copper is not None:
@@ -690,6 +733,7 @@ def run(
             "orderedCopperLayers": layers,
             "viaDrills": via_coverage,
             "testPoints": len(probes),
+            "verifiedViaInPadProbes": via_in_pad_probes,
             "ipcMechanicalHoles": mechanical_records,
             "drillShapes": len(holes),
             "testedNets": len(by_net),

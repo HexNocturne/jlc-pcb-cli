@@ -1,0 +1,108 @@
+"""Inject geometric manufacturing faults into a two-cell copper fixture."""
+
+import copy
+import json
+import runpy
+from pathlib import Path
+
+from shapely.geometry import box
+from shapely.ops import unary_union
+
+HERE = Path(__file__).resolve().parent
+assess = runpy.run_path(str(HERE.parents[1] / "scripts/check-buck-layout.py"))["assess"]
+spec = json.loads((HERE / "pdu.json").read_text())
+pads, vias, barrels = [], [], []
+copper = {("GND", 2): box(-5, -5, 45, 5)}
+
+
+def pin(ref, k, net, x, y):
+    pads.append(
+        dict(
+            ref=ref,
+            pin=str(k),
+            net=net,
+            x=x,
+            y=y,
+            layer=1,
+            shapeMil=["RECT", 1.68 / 0.0254, 1.68 / 0.0254, 0],
+            angleDeg=0,
+        )
+    )
+
+
+for idx, (ref, num) in enumerate(spec["thermalPads"]):
+    x = idx * 15
+    pin(ref, num, "GND", x, 0)
+    for i in range(4):
+        for j in range(4):
+            a, b = x + (i - 1.5) * 0.4, (j - 1.5) * 0.4
+            vias.append(
+                dict(
+                    id=f"{ref}-{i}-{j}",
+                    x=a,
+                    y=b,
+                    holeMm=0.2,
+                    diameterMm=0.36,
+                    viaType=0,
+                    net="GND",
+                )
+            )
+            barrels.append((a, b, 0.2, "GND", True))
+for idx, c in enumerate(spec["cells"], 1):
+    x = 15 * idx
+    for k, xx, yy, net in [
+        (11, 0, 1, "VPD"),
+        (12, 0.5, 1, "VPD"),
+        (15, 0, -1, "GND"),
+        (16, 0.5, -1, "GND"),
+    ]:
+        pin(c["regulator"], k, net, x + xx, yy)
+    for k in (1, 2, 3):
+        pin(c["regulator"], k, c["switchNet"], x - 1, (k - 2) * 0.45)
+    pin(c["inputCap"], 1, "VPD", x + 1.8, 1)
+    pin(c["inputCap"], 2, "GND", x + 1.8, -1)
+    pin(c["bulkCap"], 1, "VPD", x + 2.1, 1)
+    pin(c["bulkCap"], 2, "GND", x + 2.1, -1)
+    pin(c["inductor"], 1, c["switchNet"], x - 3, 0)
+    pin(c["inductor"], 2, c["outputNet"], x - 3 - (idx == 1) * 2, 2 * (idx == 2))
+    for net, rect in [
+        ("VPD", box(x - 0.3, 0.7, x + 2.3, 1.3)),
+        ("GND", box(x - 0.3, -1.3, x + 2.3, -0.7)),
+        (c["switchNet"], box(x - 3.3, -0.7, x - 0.7, 0.7)),
+    ]:
+        key = (net, 1)
+        copper[key] = unary_union([copper[key], rect]) if key in copper else rect
+
+
+def codes(v=None, p=None, c=None, b=None):
+    result = assess(
+        spec,
+        dict(vias=v if v is not None else vias, pads=p or pads),
+        c or copper,
+        b if b is not None else barrels,
+        500,
+    )
+    return {row["code"] for row in result["findings"]}
+
+
+assert not codes()
+assert "GRID_POSITION" in codes(v=vias[:-1])
+assert "NO_GROUND_BARREL_TO_PLANE" in codes(b=barrels[1:])
+shift = copy.deepcopy(vias)
+shift[0]["x"] += 0.04
+assert "GRID_POSITION" in codes(v=shift)
+size = copy.deepcopy(vias)
+size[0]["diameterMm"] = 0.33
+assert "VIA_LAND_OR_SIZE" in codes(v=size)
+split = dict(copper)
+split["GND", 2] = copper["GND", 2].difference(box(-2, -2, 2, 2))
+assert "NO_GROUND_BARREL_TO_PLANE" in codes(c=split)
+cut = dict(copper)
+cut["VPD", 1] = copper["VPD", 1].difference(box(15.8, 0.6, 16.0, 1.4))
+assert "NO_LOCAL_COPPER_PATH" in codes(c=cut)
+parallel = copy.deepcopy(pads)
+for p in parallel:
+    if p["ref"] == "L2" and p["pin"] == "2":
+        p["x"], p["y"] = 25, 0
+assert "INDUCTOR_AXES" in codes(p=parallel)
+print("two buck cells, 48 barrels, seven injected geometry faults verified")
