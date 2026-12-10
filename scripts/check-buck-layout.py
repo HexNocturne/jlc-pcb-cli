@@ -313,6 +313,53 @@ def assess(spec, snap, planes, barrels, board_area):
     )
 
 
+def assess_snapshot(spec, snap, report):
+    """Validate already acquired CAM and pads without reopening the editor."""
+    nets = {spec["ground"]}
+    for cell in spec["cells"]:
+        nets.update(cell[k] for k in ("inputNet", "switchNet", "outputNet"))
+    report["documentUuid"] = snap["documentUuid"]
+    if not snap["cam"]:
+        raise ValueError(snap.get("camError") or "missing CAM")
+    layer_count = sum(x["kind"] == "copper" for x in snap["stack"]["layers"])
+    exts = [".gtl", *[f".g{i}" for i in range(1, layer_count - 1)], ".gbl"]
+    planes, barrels, geometry = {}, [], {}
+
+    def collect(ext, islands):
+        if ext in (".gtl", ".gbl"):
+            layer = 1 if ext == ".gtl" else 2
+            for net in nets:
+                planes[net, layer] = unary_union(
+                    [g for g, labels in islands if labels == (net,)]
+                )
+
+    def barrel(shape, circle, contacts, labels):
+        if circle and len(labels) == 1:
+            barrels.append(
+                (*circle, labels[0], ".gtl" in contacts and ".gbl" in contacts)
+            )
+
+    def boundary(board, drills):
+        geometry["area"] = board.area
+
+    dfm, hashes, notes = runpy.run_path(str(HERE / "integrity-reference.py"))[
+        "read_cam"
+    ](snap["cam"], exts, collect, barrel, boundary)
+    report.update(
+        boardAreaMm2=geometry["area"],
+        sourceSha256=hashes,
+        camParserNotes=notes,
+        camIssueCount=len(dfm["issues"]),
+        camConnectivity=[
+            v
+            for v in dfm["issues"]
+            if v["code"] in ("OPEN", "SHORT", "AMBIGUOUS_CONTACT", "MISSING_CONTACT")
+        ],
+    )
+    report.update(assess(spec, snap, planes, barrels, geometry["area"]))
+    report["status"] = "issues" if report["findings"] else "passed"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("cli", "session", "spec", "out"):
@@ -359,46 +406,7 @@ def main():
                 raise
             snap = invoke(args, reader, arguments)
             report["discardedUnstableAcquisition"] = True
-        report["documentUuid"] = snap["documentUuid"]
-        if not snap["cam"]:
-            raise ValueError(snap.get("camError") or "missing CAM")
-        layer_count = sum(x["kind"] == "copper" for x in snap["stack"]["layers"])
-        exts = [".gtl", *[f".g{i}" for i in range(1, layer_count - 1)], ".gbl"]
-        planes, barrels, geometry = {}, [], {}
-
-        def collect(ext, islands):
-            if ext in (".gtl", ".gbl"):
-                layer = 1 if ext == ".gtl" else 2
-                for net in nets:
-                    planes[net, layer] = unary_union(
-                        [g for g, labels in islands if labels == (net,)]
-                    )
-
-        def barrel(shape, circle, contacts, labels):
-            if circle and len(labels) == 1:
-                barrels.append(
-                    (*circle, labels[0], ".gtl" in contacts and ".gbl" in contacts)
-                )
-
-        def boundary(board, drills):
-            geometry["area"] = board.area
-
-        dfm, hashes, notes = runpy.run_path(str(HERE / "integrity-reference.py"))[
-            "read_cam"
-        ](snap["cam"], exts, collect, barrel, boundary)
-        report.update(
-            sourceSha256=hashes,
-            camParserNotes=notes,
-            camIssueCount=len(dfm["issues"]),
-            camConnectivity=[
-                v
-                for v in dfm["issues"]
-                if v["code"]
-                in ("OPEN", "SHORT", "AMBIGUOUS_CONTACT", "MISSING_CONTACT")
-            ],
-        )
-        report.update(assess(spec, snap, planes, barrels, geometry["area"]))
-        report["status"] = "issues" if report["findings"] else "passed"
+        assess_snapshot(spec, snap, report)
     except (KeyError, TypeError, ValueError, RuntimeError, OSError) as exc:
         report["error"] = str(exc)
     Path(args.out).write_text(

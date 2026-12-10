@@ -52,6 +52,9 @@ def main():
         if getattr(args, engine):
             power_path_args.extend(["--" + engine, getattr(args, engine)])
     checks.append(("power-path", root / "power-path/run.py", power_path_args))
+    checks.append(
+        ("dual-buck", root / "dual-buck/run.py", ["--out", str(folder / "dual-buck")])
+    )
     checks.extend(
         [
             ("buck-layout-model", root / "buck-layout/model.py", []),

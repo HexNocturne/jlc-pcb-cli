@@ -223,7 +223,7 @@ def model(copper, layers, vias, spec):
     )
 
 
-def triangulate(piece, pitch, remaining):
+def triangulate(piece, pitch, remaining, min_angle=20):
     area_limit = pitch * pitch / 2
     if piece.area / area_limit > remaining:
         raise ValueError(
@@ -246,7 +246,8 @@ def triangulate(piece, pitch, remaining):
         inputs["holes"] = holes
     # Triangle accepts decimal area without scientific notation. The Steiner cap
     # bounds pathological CAM boundaries; verify coverage and area after the call.
-    options = f"pq20a{area_limit:.15f}S{remaining}Q"
+    quality = f"q{min_angle}" if min_angle else ""
+    options = f"p{quality}a{area_limit:.15f}S{remaining}Q"
     mesh = triangle.triangulate(inputs, options)
     pts, tri = mesh["vertices"], mesh["triangles"]
     if len(tri) > remaining:
@@ -285,7 +286,7 @@ def assemble(m, pitch):
                     nodes.join(i, j)
         for piece in parts:
             pts, tri, grads, areas, vertices = triangulate(
-                piece, pitch, MAX_ELEMENTS - count
+                piece, pitch, MAX_ELEMENTS - count, m.get("minMeshAngleDeg", 20)
             )
             count += len(tri)
             indices = np.array([nodes.new() for _ in pts], dtype=np.int64)
@@ -331,8 +332,10 @@ def assemble(m, pitch):
     return mat, dofs[: m["nports"]], sheets, via_pairs, count
 
 
-def solve_step(m, spec, pitch):
-    K, ports, sheets, via_pairs, count = assemble(m, pitch)
+def solve_step(m, spec, pitch, *, assembled=None):
+    K, ports, sheets, via_pairs, count = (
+        assembled if assembled is not None else assemble(m, pitch)
+    )
     src = ports[:2]
     _, labels = connected_components(K, directed=False)
     if labels[src[0]] == labels[src[1]]:

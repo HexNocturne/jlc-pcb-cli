@@ -103,7 +103,7 @@ def bind_ports(spec, pads, layers):
     return used
 
 
-def cam_model(snap, nets, layers, report, geometry=None):
+def cam_model(snap, nets, layers, report, geometry=None, *, omit_ground_slots=False):
     from shapely.ops import unary_union
     from shapely.geometry import Point
 
@@ -115,6 +115,7 @@ def cam_model(snap, nets, layers, report, geometry=None):
     conflicts = []
     layer_areas = []
     unmatched = 0
+    omitted_slots = []
     checked_ports = []
     bound = report.get("resolvedSpec")
     ports = [
@@ -129,7 +130,9 @@ def cam_model(snap, nets, layers, report, geometry=None):
     def collect(ext, islands):
         nonlocal unmatched
         if geometry is not None:
-            geometry["occupied"][ids[ext]] = unary_union([shape for shape, _ in islands])
+            geometry["occupied"][ids[ext]] = unary_union(
+                [shape for shape, _ in islands]
+            )
         groups = {net: [] for net in nets}
         for geom, labels in islands:
             if not labels:
@@ -190,6 +193,25 @@ def cam_model(snap, nets, layers, report, geometry=None):
         loc = shape.centroid
         if circle is None:
             if len(contacts) > 1:
+                if (
+                    omit_ground_slots
+                    and labels == ("GND",)
+                    and not any(
+                        shape.intersects(
+                            Point(port["x"], port["y"]).buffer(port["radiusMm"])
+                        )
+                        for _, _, port in ports
+                    )
+                ):
+                    omitted_slots.append(
+                        {
+                            "net": "GND",
+                            "x": loc.x,
+                            "y": loc.y,
+                            "layers": [ids[c] for c in contacts],
+                        }
+                    )
+                    return
                 conflicts.append(
                     {
                         "code": "unsupported-plated-slot",
@@ -254,14 +276,15 @@ def cam_model(snap, nets, layers, report, geometry=None):
     # A Via-subset hit that lacks an IPC label can still be assigned to the
     # requested rail by the source via ID already matched to this CAM barrel.
     rail_holes = {
-        (round(h["x"], 6), round(h["y"], 6)): h
-        for h in barrels if "primitiveId" in h
+        (round(h["x"], 6), round(h["y"], 6)): h for h in barrels if "primitiveId" in h
     }
     for issue in dfm["issues"]:
         if issue["code"] == "VIA_IPC_MISSING":
             hole = rail_holes.get(tuple(round(v, 6) for v in issue["positionMm"]))
             if hole is not None:
-                conflicts.append({**issue, "net": hole["net"], "id": hole["primitiveId"]})
+                conflicts.append(
+                    {**issue, "net": hole["net"], "id": hole["primitiveId"]}
+                )
             continue
         affects_net = issue.get("net") in nets or bool(
             set(issue.get("nets", [])) & set(nets)
@@ -315,6 +338,8 @@ def cam_model(snap, nets, layers, report, geometry=None):
         "parserNotes": notes,
         "camIssuesOnRequestedNets": conflicts,
     }
+    if omit_ground_slots:
+        report["coverage"]["omittedParallelGroundSlotBarrels"] = omitted_slots
     if conflicts:
         report["findings"] = [
             f"{i['device']}.{i['side']}: {i['code']}"
