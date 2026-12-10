@@ -1,0 +1,349 @@
+{
+  "schemaVersion": 1,
+  "name": "USB 与单节电池自动切换",
+  "referenceNet": "GND",
+  "assumptions": [
+    "USB 正向供电经过肖特基，USB 缺失时由反向连接的 P 沟道 MOSFET 接通电池。VSYS 回路来自原生 Gerber/钻孔/IPC。",
+    "充电器用恒流、线性 CV 与滞回开关近似。电芯电压扫过终止及再充电条件，用系统脉冲负载验证。完整电池 SOC 积分及状态机由历史用例覆盖。",
+    "短时推断采用固定电芯开路电压、电芯串联内阻及等效系统脉冲负载。VBUS 关断用零伏源模拟，向 USB 源流动的电流计为回灌。"
+  ],
+  "ports": {
+    "usb": {
+      "net": "VBUS",
+      "ref": "U1",
+      "pin": "4"
+    },
+    "chargeOut": {
+      "net": "VBAT",
+      "ref": "U1",
+      "pin": "3"
+    },
+    "chargeG": {
+      "net": "GND",
+      "ref": "U1",
+      "pin": "2"
+    },
+    "prog": {
+      "net": "PROG",
+      "ref": "U1",
+      "pin": "5"
+    },
+    "cell": {
+      "net": "VBAT",
+      "ref": "J2",
+      "pin": "1"
+    },
+    "cellG": {
+      "net": "GND",
+      "ref": "J2",
+      "pin": "2"
+    },
+    "mux": {
+      "net": "VSYS",
+      "ref": "D1",
+      "pin": "1",
+      "radiusMm": 0.3,
+      "layer": 1
+    },
+    "switch": {
+      "net": "VSYS",
+      "ref": "Q1",
+      "pin": "2"
+    },
+    "load": {
+      "net": "VSYS",
+      "ref": "U2",
+      "pin": "8",
+      "radiusMm": 0.22,
+      "layer": 1,
+      "split": true
+    },
+    "loadG": {
+      "net": "GND",
+      "ref": "U2",
+      "pin": "1",
+      "radiusMm": 0.22,
+      "layer": 1
+    },
+    "bulk": {
+      "net": "VSYS",
+      "ref": "C7",
+      "pin": "1"
+    },
+    "bulkG": {
+      "net": "GND",
+      "ref": "C7",
+      "pin": "2",
+      "radiusMm": 0.33,
+      "layer": 1
+    }
+  },
+  "benchNodes": [
+    "usbSource",
+    "usbWire",
+    "cellBase",
+    "chargeMeter",
+    "reverse",
+    "cvTail",
+    "chargeEnabled",
+    "logicOne"
+  ],
+  "devices": {
+    "charger": {
+      "ref": "U1",
+      "pins": {
+        "2": "chargeG",
+        "3": "chargeOut",
+        "4": "usb",
+        "5": "prog"
+      },
+      "match": {
+        "Value": "MCP73831T-2ACI/OT"
+      },
+      "model": "工程级行为恒流、CV 尾流及带滞回的终止与再充电"
+    },
+    "diode": {
+      "ref": "D1",
+      "pins": {
+        "1": "mux",
+        "2": "usb"
+      },
+      "match": {
+        "Value": "MBR0530T1G"
+      },
+      "model": "项目肖特基近似卡"
+    },
+    "passFet": {
+      "ref": "Q1",
+      "pins": {
+        "1": "usb",
+        "2": "switch",
+        "3": "cell"
+      },
+      "match": {
+        "Value": "AO3401A"
+      },
+      "model": "项目 PMOS 一级模型"
+    }
+  },
+  "copper": {
+    "system": {
+      "source": [
+        "mux",
+        "bulkG"
+      ],
+      "loads": {
+        "load": [
+          "load",
+          "loadG"
+        ]
+      },
+      "temperatureC": 20,
+      "viaPlatingMm": 0.025,
+      "omitGroundSlotBarrels": true
+    }
+  },
+  "circuits": {
+    "power_path": {
+      "parameters": {
+        "cellV": 3.85,
+        "cellOhms": 0.2,
+        "iCC": 0.1,
+        "loadPeak": 0.018,
+        "cellFull": 3.85,
+        "cellLow": 3.85,
+        "socRamp": 0.001,
+        "socFull": 0.002,
+        "socDrop": 0.003,
+        "socLow": 0.004,
+        "usbFall": 0.004999,
+        "usbGone": 0.005001,
+        "usbRise": 0.009999,
+        "usbBack": 0.010001,
+        "cv": 4.2,
+        "termControlGain": 4,
+        "termControlVt": -0.305,
+        "termControlHyst": 0.2975
+      },
+      "cards": [
+        "VUSB_SOURCE ${usbSource} 0 PWL(0 5 ${usbFall} 5 ${usbGone} 0 ${usbRise} 0 ${usbBack} 5)",
+        "VUSB_CURRENT ${usbSource} ${usbWire} 0",
+        "RUSB ${usbWire} ${usb} 0.14",
+        "VCELL ${cellBase} 0 PWL(0 ${cellV} ${socRamp} ${cellV} ${socFull} ${cellFull} ${socDrop} ${cellFull} ${socLow} ${cellLow})",
+        "RCELL ${cellBase} ${cell} ${cellOhms}",
+        "DUSB ${usb} ${mux} USB_DIODE",
+        ".model USB_DIODE D(IS=800n N=1.13 RS=0.11 BV=30 IBV=100u)",
+        "MBATT ${cell} ${usb} ${switch} ${switch} BAT_PFET",
+        ".model BAT_PFET PMOS(VTO=-1.0 KP=2.6 LAMBDA=.02 RD=.049 RS=.049 IS=1e-11)",
+        "VLOGIC ${logicOne} 0 1",
+        "BTAIL ${cvTail} 0 V=(${cv}-v(${cell}))*${termControlGain}",
+        "RCHARGE_ENABLED ${logicOne} ${chargeEnabled} 1k",
+        "SSTOP ${chargeEnabled} 0 0 ${cvTail} TERMINATION",
+        ".model TERMINATION SW(VT=${termControlVt} VH=${termControlHyst} RON=.001 ROFF=1e10)",
+        "BPROG ${prog} 0 V=min(1,max((${cv}-v(${cell}))*40,0))*u(v(${usb})-4.32)*v(${chargeEnabled})",
+        "VCHARGE_CURRENT ${chargeMeter} ${cell} 0",
+        "BCHARGE 0 ${chargeMeter} I=${iCC}*v(${prog})",
+        "BCHARGE_IN ${usb} 0 I=i(vcharge_current)",
+        "CSYSTEM ${bulk} 0 22u",
+        "RCU ${mux} ${load} ${system_load_load}",
+        "ISYSTEM ${load} 0 PULSE(2m ${loadPeak} 1m 10u 10u 0.5m 1m)",
+        "BREVERSE ${reverse} 0 V=max(-i(vusb_current),0)"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "usb_removal_and_return",
+      "kind": "charge-switch",
+      "circuit": "power_path",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2e-06,
+        "stopS": 0.013
+      },
+      "parameters": {},
+      "vectors": {
+        "vsys": "v(${load})",
+        "vbat": "v(${cell})",
+        "chg": "i(vcharge_current)",
+        "reverse": "v(${reverse})"
+      },
+      "checks": [
+        {
+          "name": "minimum_vsys",
+          "metric": "min",
+          "vector": "vsys",
+          "min": 3.1,
+          "windowS": [
+            0.0048,
+            0.0105
+          ]
+        },
+        {
+          "name": "usb_recovery",
+          "metric": "min",
+          "vector": "vsys",
+          "min": 4.3,
+          "windowS": [
+            0.0102,
+            0.013
+          ]
+        },
+        {
+          "name": "charge_disabled",
+          "metric": "max",
+          "vector": "chg",
+          "max": 1e-06,
+          "windowS": [
+            0.0051,
+            0.0099
+          ]
+        },
+        {
+          "name": "usb_reverse_peak",
+          "metric": "max",
+          "vector": "reverse",
+          "max": 2e-05,
+          "windowS": [
+            0.0051,
+            0.0099
+          ]
+        },
+        {
+          "name": "usb_reverse_charge",
+          "metric": "integral",
+          "vector": "reverse",
+          "max": 1e-07,
+          "windowS": [
+            0.0051,
+            0.0099
+          ]
+        }
+      ]
+    },
+    {
+      "name": "charge_termination_and_restart_under_load",
+      "kind": "charge-switch",
+      "circuit": "power_path",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2e-06,
+        "stopS": 0.005
+      },
+      "parameters": {
+        "cellV": 4.16,
+        "cellFull": 4.199,
+        "cellLow": 3.99,
+        "usbFall": 0.006,
+        "usbGone": 0.006001,
+        "usbRise": 0.009999,
+        "usbBack": 0.010001
+      },
+      "vectors": {
+        "vsys": "v(${load})",
+        "vbat": "v(${cell})",
+        "chg": "i(vcharge_current)",
+        "reverse": "v(${reverse})",
+        "enable": "v(${chargeEnabled})"
+      },
+      "checks": [
+        {
+          "name": "pre_termination_current",
+          "metric": "min",
+          "vector": "chg",
+          "min": 0.04,
+          "windowS": [
+            0.0005,
+            0.001
+          ]
+        },
+        {
+          "name": "charge_disabled",
+          "metric": "max",
+          "vector": "enable",
+          "max": 0.001,
+          "windowS": [
+            0.00215,
+            0.00305
+          ]
+        },
+        {
+          "name": "terminated_current",
+          "metric": "max",
+          "vector": "chg",
+          "max": 1e-06,
+          "windowS": [
+            0.00215,
+            0.00305
+          ]
+        },
+        {
+          "name": "charge_restarted",
+          "metric": "min",
+          "vector": "chg",
+          "min": 0.09,
+          "windowS": [
+            0.0042,
+            0.005
+          ]
+        },
+        {
+          "name": "system_still_powered",
+          "metric": "min",
+          "vector": "vsys",
+          "min": 4.3,
+          "windowS": [
+            0.001,
+            0.005
+          ]
+        },
+        {
+          "name": "cell_voltage",
+          "metric": "max",
+          "vector": "vbat",
+          "max": 4.2
+        }
+      ]
+    }
+  ]
+}

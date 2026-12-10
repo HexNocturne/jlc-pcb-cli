@@ -53,6 +53,13 @@ def main():
             power_path_args.extend(["--" + engine, getattr(args, engine)])
     checks.append(("power-path", root / "power-path/run.py", power_path_args))
     checks.append(
+        (
+            "project-simulation",
+            root / "project-simulation/run.py",
+            ["--out", str(folder / "project-simulation"), *power_path_args[2:]],
+        )
+    )
+    checks.append(
         ("dual-buck", root / "dual-buck/run.py", ["--out", str(folder / "dual-buck")])
     )
     checks.append(

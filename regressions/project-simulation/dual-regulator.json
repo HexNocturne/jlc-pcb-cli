@@ -1,0 +1,1050 @@
+{
+  "schemaVersion": 1,
+  "name": "复位级联的双路降压电源",
+  "referenceNet": "GND",
+  "assumptions": [
+    "独立的平均值仿真，建立在 Rev B 原生引脚和各供电回路的 DC 转移电阻上。5 V 输出超过 4.7 V 后使能次级。",
+    "PG 释放及降档恢复时刻由工程工况注入。降档工况验证该失效窗口下的恢复，PD 线协议和实际放电时间由历史用例覆盖。",
+    "RC 是有效软启动和闭环阻抗模型。峰峰值描述阶跃恢复后的低频波形，开关周期纹波由历史 PWM 用例覆盖。",
+    "损耗为工况拟合，热阻含两个热点之间的热耦合。热结果为 50 °C 环境下的稳态预算，实板气流、效率与结温须实测。"
+  ],
+  "ports": {
+    "usb": {
+      "net": "VBUS",
+      "ref": "U4",
+      "pin": "5"
+    },
+    "pg": {
+      "net": "PG_N",
+      "ref": "U1",
+      "pin": "10"
+    },
+    "enA": {
+      "net": "EN5",
+      "ref": "U2",
+      "pin": "13"
+    },
+    "enB": {
+      "net": "EN3V3",
+      "ref": "U2",
+      "pin": "4"
+    },
+    "input": {
+      "net": "VPD",
+      "ref": "U4",
+      "pin": "6",
+      "radiusMm": 0.12,
+      "layer": 1
+    },
+    "inputG": {
+      "net": "GND",
+      "ref": "U4",
+      "pin": "8",
+      "radiusMm": 0.1,
+      "layer": 1
+    },
+    "vinA": {
+      "net": "VPD",
+      "ref": "C12",
+      "pin": "1",
+      "radiusMm": 0.41,
+      "layer": 1,
+      "split": true
+    },
+    "vinAG": {
+      "net": "GND",
+      "ref": "C12",
+      "pin": "2",
+      "radiusMm": 0.41,
+      "layer": 1
+    },
+    "vinB": {
+      "net": "VPD",
+      "ref": "C22",
+      "pin": "1",
+      "radiusMm": 0.41,
+      "layer": 1,
+      "split": true
+    },
+    "vinBG": {
+      "net": "GND",
+      "ref": "C22",
+      "pin": "2",
+      "radiusMm": 0.41,
+      "layer": 1
+    },
+    "outA": {
+      "net": "VOUT5",
+      "ref": "C14",
+      "pin": "1",
+      "radiusMm": 0.41,
+      "layer": 1
+    },
+    "outAG": {
+      "net": "GND",
+      "ref": "C14",
+      "pin": "2",
+      "radiusMm": 0.41,
+      "layer": 1
+    },
+    "outB": {
+      "net": "VOUT3V3",
+      "ref": "C24",
+      "pin": "1",
+      "radiusMm": 0.41,
+      "layer": 1
+    },
+    "outBG": {
+      "net": "GND",
+      "ref": "C24",
+      "pin": "2",
+      "radiusMm": 0.41,
+      "layer": 1
+    },
+    "loadA": {
+      "net": "VOUT5",
+      "ref": "J3",
+      "pin": "3",
+      "radiusMm": 0.8,
+      "layer": 1,
+      "split": true
+    },
+    "loadB": {
+      "net": "VOUT3V3",
+      "ref": "J3",
+      "pin": "4",
+      "radiusMm": 0.8,
+      "layer": 1,
+      "split": true
+    },
+    "loadG": {
+      "net": "GND",
+      "ref": "J3",
+      "pin": "2",
+      "radiusMm": 0.8,
+      "layer": 1
+    }
+  },
+  "benchNodes": [
+    "ambient",
+    "setA",
+    "regA",
+    "setB",
+    "regB",
+    "driverA",
+    "driverB",
+    "vaSense",
+    "vbSense",
+    "terminalA",
+    "terminalB",
+    "currentA",
+    "currentB",
+    "tempA",
+    "tempB",
+    "powerA",
+    "powerB",
+    "inputPower",
+    "margin"
+  ],
+  "devices": {
+    "pd": {
+      "ref": "U1",
+      "pins": {
+        "10": "pg"
+      },
+      "match": {
+        "Value": "CH224A"
+      },
+      "model": "工程配置的 PG 行为源"
+    },
+    "protection": {
+      "ref": "U4",
+      "pins": {
+        "5": "usb",
+        "6": "input",
+        "3": "enA",
+        "8": "inputG"
+      },
+      "match": {
+        "Value": "TPS259474ARPWR"
+      },
+      "model": "供电有效门控与等效串联压降"
+    },
+    "first": {
+      "ref": "U2",
+      "pins": {
+        "10": "input",
+        "13": "enA",
+        "4": "enB",
+        "14": "outA"
+      },
+      "match": {
+        "Value": "TPS62130ARGTR"
+      },
+      "model": "第一级平均值稳压、PG、损耗和热阻"
+    },
+    "second": {
+      "ref": "U3",
+      "pins": {
+        "10": "input",
+        "13": "enB",
+        "14": "outB"
+      },
+      "match": {
+        "Value": "TPS62130ARGTR"
+      },
+      "model": "第二级平均值稳压、损耗和热阻"
+    }
+  },
+  "copper": {
+    "feed": {
+      "source": [
+        "input",
+        "inputG"
+      ],
+      "loads": {
+        "A": [
+          "vinA",
+          "vinAG"
+        ],
+        "B": [
+          "vinB",
+          "vinBG"
+        ]
+      },
+      "temperatureC": 20,
+      "viaPlatingMm": 0.025,
+      "omitGroundSlotBarrels": true
+    },
+    "outputA": {
+      "source": [
+        "outA",
+        "outAG"
+      ],
+      "loads": {
+        "load": [
+          "loadA",
+          "loadG"
+        ]
+      },
+      "temperatureC": 20,
+      "viaPlatingMm": 0.025,
+      "omitGroundSlotBarrels": true
+    },
+    "outputB": {
+      "source": [
+        "outB",
+        "outBG"
+      ],
+      "loads": {
+        "load": [
+          "loadB",
+          "loadG"
+        ]
+      },
+      "temperatureC": 20,
+      "viaPlatingMm": 0.025,
+      "omitGroundSlotBarrels": true
+    }
+  },
+  "circuits": {
+    "rails": {
+      "parameters": {
+        "initial": 9,
+        "vin": 9,
+        "start": 0.001,
+        "transition": 1,
+        "transitionEnd": 1.00001,
+        "resume": 1.0437,
+        "idleA": 0.25,
+        "idleB": 0.25,
+        "ampsA": 1.95,
+        "ampsB": 1.95,
+        "stepTime": 0.005,
+        "stepEnd": 0.00502,
+        "ambientC": 50,
+        "rthA": 52,
+        "rthB": 52,
+        "rthShared": 140,
+        "sourceLimit": 3
+      },
+      "cards": [
+        "VUSB ${usb} 0 PWL(0 ${initial} ${transition} ${initial} ${transitionEnd} ${vin})",
+        "Vambient ${ambient} 0 ${ambientC}",
+        "BPG ${pg} 0 V=1-u(time-${start})*(1-u(time-${transition})+u(time-${resume}))",
+        "BIN ${input} 0 V=(1-v(${pg}))*max(v(${usb})-0.085,0)",
+        "BEN ${enA} 0 V=u(v(${input})-6)",
+        "BNOM_A ${setA} 0 V=5*v(${enA})",
+        "RSTART_A ${setA} ${regA} 1k",
+        "CSTART_A ${regA} 0 330n",
+        "BNOM_B ${setB} 0 V=3.3*v(${enB})",
+        "BEN_B ${enB} 0 V=u(v(${outA})-4.7)*v(${enA})",
+        "RSTART_B ${setB} ${regB} 1k",
+        "CSTART_B ${regB} 0 390n",
+        "BFEED_A ${vinA} 0 V=v(${input})-${feed_A_A}*i(vfeed_a)-${feed_A_B}*i(vfeed_b)",
+        "BFEED_B ${vinB} 0 V=v(${input})-${feed_B_A}*i(vfeed_a)-${feed_B_B}*i(vfeed_b)",
+        "VFEED_A ${vinA} ${vaSense} 0",
+        "VFEED_B ${vinB} ${vbSense} 0",
+        "BDRIVE_A ${driverA} 0 V=min(max(v(${vinA})-0.5,0),v(${regA}))",
+        "BDRIVE_B ${driverB} 0 V=min(max(v(${vinB})-0.5,0),v(${regB}))",
+        "RLOOP_A ${driverA} ${outA} 0.035",
+        "RLOOP_B ${driverB} ${outB} 0.034",
+        "CFILT_A ${outA} 0 140u",
+        "CFILT_B ${outB} 0 135u",
+        "RCU_A ${outA} ${terminalA} ${outputA_load_load}",
+        "RCU_B ${outB} ${terminalB} ${outputB_load_load}",
+        "VLOAD_A ${terminalA} ${loadA} 0",
+        "VLOAD_B ${terminalB} ${loadB} 0",
+        "ILOAD_A ${currentA} 0 PWL(0 0 ${stepTime} 0 ${stepEnd} -${ampsA})",
+        "ILOAD_B ${currentB} 0 PWL(0 0 ${stepTime} 0 ${stepEnd} -${ampsB})",
+        "RCTRL_A ${currentA} 0 1",
+        "RCTRL_B ${currentB} 0 1",
+        "BLOAD_A ${loadA} 0 I=v(${enA})*(${idleA}+v(${currentA}))",
+        "BLOAD_B ${loadB} 0 I=v(${enB})*(${idleB}+v(${currentB}))",
+        "BPOWER_A ${powerA} 0 V=v(${enA})*(0.15+0.07*i(vload_a)*i(vload_a)+0.022*v(${vinA})*i(vload_a))",
+        "BPOWER_B ${powerB} 0 V=v(${enB})*(0.12+0.067*i(vload_b)*i(vload_b)+0.020*v(${vinB})*i(vload_b))",
+        "BLOSS_A 0 ${tempA} I=v(${powerA})",
+        "BLOSS_B 0 ${tempB} I=v(${powerB})",
+        "BINPUT_A ${vaSense} 0 I=(v(${loadA})*i(vload_a)+v(${powerA}))/max(6,v(${vinA}))",
+        "BINPUT_B ${vbSense} 0 I=(v(${loadB})*i(vload_b)+v(${powerB}))/max(6,v(${vinB}))",
+        "RTH_A ${tempA} ${ambient} ${rthA}",
+        "RTH_B ${tempB} ${ambient} ${rthB}",
+        "RTH_SHARED ${tempA} ${tempB} ${rthShared}",
+        "BINPUT_POWER ${inputPower} 0 V=v(${input})*(i(vfeed_a)+i(vfeed_b))",
+        "BSOURCE_MARGIN ${margin} 0 V=${sourceLimit}-i(vfeed_a)-i(vfeed_b)"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "cold_9V",
+      "kind": "sequence",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 1e-05,
+        "stopS": 0.012
+      },
+      "parameters": {
+        "initial": 9,
+        "vin": 9,
+        "idleA": 0.1,
+        "idleB": 0.1,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "pg_valid",
+          "metric": "firstFall",
+          "vector": "pg",
+          "min": 0.0009,
+          "max": 0.0011,
+          "threshold": 0.5
+        },
+        {
+          "name": "first_enable",
+          "metric": "firstRise",
+          "vector": "enA",
+          "min": 0.0009,
+          "max": 0.0011,
+          "threshold": 0.5
+        },
+        {
+          "name": "second_enable",
+          "metric": "firstRise",
+          "vector": "enB",
+          "min": 0.0015,
+          "max": 0.004,
+          "threshold": 0.5
+        },
+        {
+          "name": "enable_delay",
+          "metric": "difference",
+          "min": 0.0005,
+          "max": 0.003,
+          "checks": [
+            "first_enable",
+            "second_enable"
+          ]
+        },
+        {
+          "name": "second_output",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    },
+    {
+      "name": "dual_step_9V",
+      "kind": "load-step",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2e-06,
+        "stopS": 0.01
+      },
+      "parameters": {
+        "initial": 9,
+        "vin": 9,
+        "ampsA": 1.95,
+        "ampsB": 1.95
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "railA_min",
+          "metric": "min",
+          "vector": "loadA",
+          "min": 4.75,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railA_max",
+          "metric": "max",
+          "vector": "loadA",
+          "max": 5.25,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_min",
+          "metric": "min",
+          "vector": "loadB",
+          "min": 3.135,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_max",
+          "metric": "max",
+          "vector": "loadB",
+          "max": 3.465,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railA_recovery_pp",
+          "metric": "peakToPeak",
+          "vector": "loadA",
+          "max": 0.002,
+          "windowS": [
+            0.007,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_recovery_pp",
+          "metric": "peakToPeak",
+          "vector": "loadB",
+          "max": 0.002,
+          "windowS": [
+            0.007,
+            0.009
+          ]
+        }
+      ]
+    },
+    {
+      "name": "thermal_9V",
+      "kind": "thermal",
+      "circuit": "rails",
+      "analysis": {
+        "type": "op"
+      },
+      "parameters": {
+        "initial": 9,
+        "vin": 9,
+        "start": -0.001,
+        "idleA": 2.2,
+        "idleB": 2.2,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "tempA": "v(${tempA})",
+        "tempB": "v(${tempB})",
+        "inputPower": "v(${inputPower})",
+        "margin": "v(${margin})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "hotspot_A",
+          "metric": "last",
+          "vector": "tempA",
+          "min": 50,
+          "max": 115
+        },
+        {
+          "name": "hotspot_B",
+          "metric": "last",
+          "vector": "tempB",
+          "min": 50,
+          "max": 115
+        },
+        {
+          "name": "input_power",
+          "metric": "last",
+          "vector": "inputPower",
+          "min": 17.6,
+          "max": 27
+        },
+        {
+          "name": "adapter_headroom",
+          "metric": "last",
+          "vector": "margin",
+          "min": 0.3
+        },
+        {
+          "name": "railA_full_load",
+          "metric": "last",
+          "vector": "loadA",
+          "min": 4.75,
+          "max": 5.25
+        },
+        {
+          "name": "railB_full_load",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    },
+    {
+      "name": "cold_12V",
+      "kind": "sequence",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 1e-05,
+        "stopS": 0.012
+      },
+      "parameters": {
+        "initial": 12,
+        "vin": 12,
+        "idleA": 0.1,
+        "idleB": 0.1,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "pg_valid",
+          "metric": "firstFall",
+          "vector": "pg",
+          "min": 0.0009,
+          "max": 0.0011,
+          "threshold": 0.5
+        },
+        {
+          "name": "first_enable",
+          "metric": "firstRise",
+          "vector": "enA",
+          "min": 0.0009,
+          "max": 0.0011,
+          "threshold": 0.5
+        },
+        {
+          "name": "second_enable",
+          "metric": "firstRise",
+          "vector": "enB",
+          "min": 0.0015,
+          "max": 0.004,
+          "threshold": 0.5
+        },
+        {
+          "name": "enable_delay",
+          "metric": "difference",
+          "min": 0.0005,
+          "max": 0.003,
+          "checks": [
+            "first_enable",
+            "second_enable"
+          ]
+        },
+        {
+          "name": "second_output",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    },
+    {
+      "name": "dual_step_12V",
+      "kind": "load-step",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2e-06,
+        "stopS": 0.01
+      },
+      "parameters": {
+        "initial": 12,
+        "vin": 12,
+        "ampsA": 1.85,
+        "ampsB": 1.85
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "railA_min",
+          "metric": "min",
+          "vector": "loadA",
+          "min": 4.75,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railA_max",
+          "metric": "max",
+          "vector": "loadA",
+          "max": 5.25,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_min",
+          "metric": "min",
+          "vector": "loadB",
+          "min": 3.135,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_max",
+          "metric": "max",
+          "vector": "loadB",
+          "max": 3.465,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railA_recovery_pp",
+          "metric": "peakToPeak",
+          "vector": "loadA",
+          "max": 0.002,
+          "windowS": [
+            0.007,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_recovery_pp",
+          "metric": "peakToPeak",
+          "vector": "loadB",
+          "max": 0.002,
+          "windowS": [
+            0.007,
+            0.009
+          ]
+        }
+      ]
+    },
+    {
+      "name": "thermal_12V",
+      "kind": "thermal",
+      "circuit": "rails",
+      "analysis": {
+        "type": "op"
+      },
+      "parameters": {
+        "initial": 12,
+        "vin": 12,
+        "start": -0.001,
+        "idleA": 2.1,
+        "idleB": 2.1,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "tempA": "v(${tempA})",
+        "tempB": "v(${tempB})",
+        "inputPower": "v(${inputPower})",
+        "margin": "v(${margin})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "hotspot_A",
+          "metric": "last",
+          "vector": "tempA",
+          "min": 50,
+          "max": 115
+        },
+        {
+          "name": "hotspot_B",
+          "metric": "last",
+          "vector": "tempB",
+          "min": 50,
+          "max": 115
+        },
+        {
+          "name": "input_power",
+          "metric": "last",
+          "vector": "inputPower",
+          "min": 16.8,
+          "max": 36
+        },
+        {
+          "name": "adapter_headroom",
+          "metric": "last",
+          "vector": "margin",
+          "min": 0.3
+        },
+        {
+          "name": "railA_full_load",
+          "metric": "last",
+          "vector": "loadA",
+          "min": 4.75,
+          "max": 5.25
+        },
+        {
+          "name": "railB_full_load",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    },
+    {
+      "name": "cold_15V",
+      "kind": "sequence",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 1e-05,
+        "stopS": 0.012
+      },
+      "parameters": {
+        "initial": 15,
+        "vin": 15,
+        "idleA": 0.1,
+        "idleB": 0.1,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "pg_valid",
+          "metric": "firstFall",
+          "vector": "pg",
+          "min": 0.0009,
+          "max": 0.0011,
+          "threshold": 0.5
+        },
+        {
+          "name": "first_enable",
+          "metric": "firstRise",
+          "vector": "enA",
+          "min": 0.0009,
+          "max": 0.0011,
+          "threshold": 0.5
+        },
+        {
+          "name": "second_enable",
+          "metric": "firstRise",
+          "vector": "enB",
+          "min": 0.0015,
+          "max": 0.004,
+          "threshold": 0.5
+        },
+        {
+          "name": "enable_delay",
+          "metric": "difference",
+          "min": 0.0005,
+          "max": 0.003,
+          "checks": [
+            "first_enable",
+            "second_enable"
+          ]
+        },
+        {
+          "name": "second_output",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    },
+    {
+      "name": "dual_step_15V",
+      "kind": "load-step",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2e-06,
+        "stopS": 0.01
+      },
+      "parameters": {
+        "initial": 15,
+        "vin": 15,
+        "ampsA": 1.75,
+        "ampsB": 1.75
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "railA_min",
+          "metric": "min",
+          "vector": "loadA",
+          "min": 4.75,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railA_max",
+          "metric": "max",
+          "vector": "loadA",
+          "max": 5.25,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_min",
+          "metric": "min",
+          "vector": "loadB",
+          "min": 3.135,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_max",
+          "metric": "max",
+          "vector": "loadB",
+          "max": 3.465,
+          "windowS": [
+            0.004,
+            0.009
+          ]
+        },
+        {
+          "name": "railA_recovery_pp",
+          "metric": "peakToPeak",
+          "vector": "loadA",
+          "max": 0.002,
+          "windowS": [
+            0.007,
+            0.009
+          ]
+        },
+        {
+          "name": "railB_recovery_pp",
+          "metric": "peakToPeak",
+          "vector": "loadB",
+          "max": 0.002,
+          "windowS": [
+            0.007,
+            0.009
+          ]
+        }
+      ]
+    },
+    {
+      "name": "thermal_15V",
+      "kind": "thermal",
+      "circuit": "rails",
+      "analysis": {
+        "type": "op"
+      },
+      "parameters": {
+        "initial": 15,
+        "vin": 15,
+        "start": -0.001,
+        "idleA": 2.0,
+        "idleB": 2.0,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "tempA": "v(${tempA})",
+        "tempB": "v(${tempB})",
+        "inputPower": "v(${inputPower})",
+        "margin": "v(${margin})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "hotspot_A",
+          "metric": "last",
+          "vector": "tempA",
+          "min": 50,
+          "max": 115
+        },
+        {
+          "name": "hotspot_B",
+          "metric": "last",
+          "vector": "tempB",
+          "min": 50,
+          "max": 115
+        },
+        {
+          "name": "input_power",
+          "metric": "last",
+          "vector": "inputPower",
+          "min": 16.0,
+          "max": 45
+        },
+        {
+          "name": "adapter_headroom",
+          "metric": "last",
+          "vector": "margin",
+          "min": 0.3
+        },
+        {
+          "name": "railA_full_load",
+          "metric": "last",
+          "vector": "loadA",
+          "min": 4.75,
+          "max": 5.25
+        },
+        {
+          "name": "railB_full_load",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    },
+    {
+      "name": "downshift_15V_9V",
+      "kind": "sequence",
+      "circuit": "rails",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2.5e-05,
+        "stopS": 0.065
+      },
+      "parameters": {
+        "initial": 15,
+        "vin": 9,
+        "start": 0,
+        "transition": 0.01,
+        "transitionEnd": 0.0101,
+        "resume": 0.0537,
+        "ampsA": 0,
+        "ampsB": 0
+      },
+      "vectors": {
+        "pg": "v(${pg})",
+        "enA": "v(${enA})",
+        "enB": "v(${enB})",
+        "loadA": "v(${loadA})",
+        "loadB": "v(${loadB})"
+      },
+      "checks": [
+        {
+          "name": "interruption_A",
+          "metric": "timeBelow",
+          "vector": "loadA",
+          "min": 0.041,
+          "max": 0.048,
+          "windowS": [
+            0.008,
+            0.064
+          ],
+          "threshold": 4.75
+        },
+        {
+          "name": "interruption_B",
+          "metric": "timeBelow",
+          "vector": "loadB",
+          "min": 0.041,
+          "max": 0.049,
+          "windowS": [
+            0.008,
+            0.064
+          ],
+          "threshold": 3.135
+        },
+        {
+          "name": "recovery_A",
+          "metric": "last",
+          "vector": "loadA",
+          "min": 4.75,
+          "max": 5.25
+        },
+        {
+          "name": "recovery_B",
+          "metric": "last",
+          "vector": "loadB",
+          "min": 3.135,
+          "max": 3.465
+        }
+      ]
+    }
+  ]
+}

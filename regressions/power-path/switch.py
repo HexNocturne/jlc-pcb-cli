@@ -2,8 +2,8 @@
 
 import argparse
 import csv
-import ctypes
 import ctypes.util
+import runpy
 import hashlib
 import json
 import math
@@ -17,7 +17,10 @@ from pathlib import Path
 
 from fixture_identity import circuit_signature
 
-KICAD = "/Applications/KiCad/KiCad.app/Contents/Frameworks/libngspice.0.dylib"
+spice = runpy.run_path(
+    str(Path(__file__).resolve().parents[2] / "scripts/simulation_spice.py")
+)
+Engine, KICAD = spice["Engine"], spice["KICAD"]
 T0 = 0.002
 LEV = {
     "sysMin_V": 2.0,
@@ -401,92 +404,6 @@ Iload LOAD 0 {pwl(load)}
 """
 
 
-class Engine:
-    def __init__(self, binary, library):
-        self.binary = binary
-        if binary:
-            version = subprocess.check_output([binary, "--version"], text=True)
-            self.name = next(
-                (x.strip(" *") for x in version.splitlines() if "ngspice-" in x),
-                "ngspice",
-            )
-            return
-        if not library:
-            raise RuntimeError("Install ngspice or pass --libngspice PATH")
-        self.lib = ctypes.CDLL(library)
-        self.log = []
-        factory = ctypes.CFUNCTYPE(
-            ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p
-        )
-
-        @factory
-        def capture(msg, _id, _user):
-            self.log.append(msg.decode(errors="replace"))
-            return 0
-
-        self.capture = capture
-        if self.lib.ngSpice_Init(capture, None, None, None, None, None, None):
-            raise RuntimeError("ngspice init failed")
-        self.name = next(
-            (x.replace("stdout ** ", "") for x in self.log if "shared library" in x),
-            str(library),
-        )
-
-    def run(self, deck):
-        commands = [
-            "set wr_singlescale",
-            "set numdgt=12",
-            "run",
-            "wrdata measurements.dat " + " ".join(VECTORS),
-        ]
-        output = Path("measurements.dat")
-        output.unlink(missing_ok=True)
-        if self.binary:
-            text = deck.splitlines()[:-1] + [
-                ".control",
-                *commands,
-                "quit",
-                ".endc",
-                ".end",
-            ]
-            Path("case.cir").write_text("\n".join(text) + "\n")
-            p = subprocess.run(
-                [self.binary, "-b", "case.cir"], capture_output=True, text=True
-            )
-            log = p.stdout + p.stderr
-            if p.returncode:
-                raise RuntimeError(log[-2500:])
-        else:
-            self.log.clear()
-            lines = deck.splitlines()
-            cards = (ctypes.c_char_p * (len(lines) + 1))(
-                *[s.encode() for s in lines], None
-            )
-            if self.lib.ngSpice_Circ(cards):
-                raise RuntimeError("Deck rejected")
-            try:
-                for c in commands:
-                    if self.lib.ngSpice_Command(c.encode()):
-                        raise RuntimeError(c)
-                log = "\n".join(self.log)
-            finally:
-                self.lib.ngSpice_Command(b"destroy all")
-                self.lib.ngSpice_Command(b"remcirc")
-        if not output.exists() or any(
-            s in log.lower()
-            for s in ("error:", "timestep too small", "simulation(s) aborted")
-        ):
-            raise RuntimeError(log[-2500:])
-        rows = [
-            [float(v) for v in s.split()] for s in output.read_text().splitlines() if s
-        ]
-        if not rows or any(
-            len(r) != len(COLUMNS) or not all(map(math.isfinite, r)) for r in rows
-        ):
-            raise RuntimeError("Invalid or incomplete ngspice vector set")
-        return rows
-
-
 def positive_charge(t, amps):
     total = 0.0
     for a, b, x, y in zip(t, t[1:], amps, amps[1:]):
@@ -657,7 +574,7 @@ def one(
     engine, params, waves, cell, event, edge, phase, fault=None, refine=1, trace=None
 ):
     deck = make_deck(params, waves, cell, event, edge, phase, fault, refine)
-    rows = engine.run(deck)
+    rows = engine.run(deck, VECTORS)
     if trace:
         with trace.open("w", newline="") as f:
             writer = csv.writer(f)

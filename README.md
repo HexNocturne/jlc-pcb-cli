@@ -36,8 +36,16 @@ session_id='替换为目标会话 ID'
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |
 | [铺铜压降分析](references/plane-power.md)与[瓶颈修复](references/plane-repair.md) | 给定源电压、供电和地端口及各负载电流，联合计算铜面与孔壁压降。先在副本试算加宽铜颈、调整热焊辐条或增加并联孔的收益；确认具体方案后才改板，重跑 DRC 并对比负载端电压。 |
 | [开关电源布局](references/buck-layout.md) | 按工程映射核验换流回路、开关节点、电感端子轴角、地平面和热孔阵列。 |
-| [电路仿真](references/simulation.md) | 从原理图提取电连接，明确模型、激励和判据，通过 ngspice 核验工作点、交流或瞬态响应。 |
+| [工程配置驱动的电路仿真](references/simulation.md) | 从同版原生网表和铜形绑定工程 JSON，使用 ngspice 检查电源时序、负载阶跃、热预算、带载充电和电源切换。 |
 | [充电终止与 USB 电源切换](references/charge-switch.md) | 用实际连接、选用的模型和负载波形检验带载充电终止、再充电、供电切换压降和反向电流。 |
+
+工程配置写好后，从技能目录执行。仿真在隔离副本中读取工程，并在新建输出目录保留网表、铜形、仿真 deck、波形和判定报告。
+
+```sh
+.venv/bin/python scripts/simulate-project.py --cli "$eda_cli" \
+  --project /path/to/project.eprj3 --config /path/to/power-simulation.json \
+  --out work/simulation-001
+```
 
 ## 运行回归
 
@@ -49,6 +57,6 @@ python3.11 -m venv .venv
 .venv/bin/python regressions/run-all.py --cli "$eda_cli" --out work/acceptance-001
 ```
 
-回归覆盖普通细线与受控阻抗线、镜像 FPC、Gerber 断铜、四层和六层供回流修复，以及保存回执丢失后的撤销。压降结果是给定工况下的静态计算值，报告同时保留最低电压门限和网格敏感度。
+回归覆盖普通细线与受控阻抗线、镜像 FPC、Gerber 断铜、四层和六层供回流修复，以及保存回执丢失后的撤销。工程仿真回归用同一入口验证两份原生工程和仅改配置的第三种拓扑，并覆盖限值超标和引脚漂移。压降结果是给定工况下的静态计算值，报告同时保留最低电压门限和网格敏感度。
 
 许可证见 [MIT License](LICENSE)。

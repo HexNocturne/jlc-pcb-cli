@@ -1,16 +1,15 @@
 """Derive the three-rail board power paths from native terminals and post-drill CAM copper."""
 
 import argparse
-import base64
-import copy
 import json
-import math
 import runpy
 
-from shapely import set_precision
 from pathlib import Path
 
-from acquire import SCRIPTS, sha, write_json
+from acquire import SCRIPTS, write_json
+
+engine = runpy.run_path(str(SCRIPTS / "simulation_copper.py"))
+solve_matrix, read_capture = engine["solve_matrix"], engine["read_capture"]
 
 
 def pad(net, ref, pin, radius):
@@ -48,69 +47,6 @@ def supply_cases():
     }
 
 
-def solve_matrix(name, anchors, snap, layers, power, fem):
-    positive, negative, endpoints = anchors
-    source = dict(voltageV=5, positive=positive, negative=negative)
-    loads = [dict(id=k, positive=p, negative=n, currentA=0) for k, p, n in endpoints]
-    spec = dict(source=source, loads=loads, temperatureC=20, viaPlatingMm=0.025)
-    # Both J3 plated terminal contacts are modeled at the top copper land.
-    spec = power["bind_ports"](spec, snap["pads"], layers)
-    report = {"resolvedSpec": spec}
-    nets = power["validate"](spec)
-    rail_snapshot = {**snap, "vias": [v for v in snap["vias"] if v["net"] in nets]}
-    try:
-        planes, barrels = power["cam_model"](
-            rail_snapshot, nets, layers, report, omit_ground_slots=True
-        )
-    except ValueError as exc:
-        raise ValueError(f"{name}: {report.get('findings', exc)}") from exc
-    # CAM polygon arcs and merged endpoint disks may create sub-micron slivers.
-    # Snap the CAM boundary to a 2 µm grid before constructing the plate electrodes.
-    planes = {
-        key: set_precision(geometry.simplify(0.002, preserve_topology=True), 0.002)
-        for key, geometry in planes.items()
-    }
-    model = fem["model"](planes, layers, barrels, spec)
-    model["minMeshAngleDeg"] = 0
-    print(f"Meshing {name}", flush=True)
-    refinements = []
-    for pitch in (0.64, 0.42):
-        columns, mesh = [], []
-        # This four-plane fixture includes every connected ground barrel and
-        # the additional Rev B stitching and copper-fill contours.
-        assembled = fem["assemble"](model, pitch, max_elements=320_000)
-        for active in range(len(spec["loads"])):
-            test = copy.deepcopy(spec)
-            test["loads"][active]["currentA"] = 1.0
-            result, _ = fem["solve_step"](model, test, pitch, assembled=assembled)
-            # Keep native FEM and replayed JSON identical at the model boundary.
-            columns.append([float(load["dropMv"]) for load in result["loads"]])
-            mesh.append({k: result[k] for k in ("nodes", "elements", "kclResidualA")})
-        matrix = list(map(list, zip(*columns)))
-        if any(
-            not math.isfinite(row[i]) or row[i] <= 0 for i, row in enumerate(matrix)
-        ):
-            raise ValueError(f"{name}: invalid local DC resistance")
-        for i, row in enumerate(matrix):
-            for j, r in enumerate(row):
-                if not math.isclose(r, matrix[j][i], abs_tol=0.00001):
-                    raise ValueError(f"{name}: transfer impedance reciprocity failed")
-        refinements.append(dict(meshMm=pitch, matrix_mOhm=matrix, solver=mesh))
-    old, fine = (r["matrix_mOhm"] for r in refinements)
-    sensitivity = max(abs(v - w) for x, y in zip(old, fine) for v, w in zip(x, y))
-    if sensitivity > max(1.8, max(fine[i][i] for i in range(len(fine))) * 0.10):
-        raise ValueError(f"{name}: copper mesh sensitivity {sensitivity:.3f} mΩ")
-    return dict(
-        terminals=spec,
-        transferMatrix_mOhm=fine,
-        meshSensitivity_mOhm=sensitivity,
-        refinements=refinements,
-        terminalChecks=report["coverage"]["terminalChecks"],
-        nativeCopper=report["coverage"]["copper"],
-        omittedGroundSlotBarrels=report["coverage"]["omittedParallelGroundSlotBarrels"],
-    )
-
-
 def circuit_input(netlist):
     parts = {p["props"]["Designator"]: p for p in netlist["components"].values()}
 
@@ -132,30 +68,8 @@ def circuit_input(netlist):
     )
 
 
-def read_capture(folder):
-    evidence = json.loads((folder / "acquisition.json").read_text())
-    for name, expected in evidence["sha256"].items():
-        if sha(folder / name) != expected:
-            raise ValueError(f"Native input changed: {name}")
-    snap = json.loads((folder / "pcb.json").read_text())
-    snap["cam"] = dict(
-        gerber=base64.b64encode((folder / "board.zip").read_bytes()).decode("ascii"),
-        ipc=(folder / "board.356").read_bytes().decode("utf-8"),
-    )
-    return evidence, snap
-
-
 def measure(folder, evidence, snap):
-    stack = snap["stack"]
-    compute_centers = runpy.run_path(str(SCRIPTS / "integrity-power.py"))[
-        "copper_layers"
-    ]
-    layers = {
-        k: dict(thicknessMm=t, zMm=z)
-        for k, (t, z) in compute_centers(stack, True).items()
-    }
-    power = runpy.run_path(str(SCRIPTS / "check-plane-power.py"))
-    fem = runpy.run_path(str(SCRIPTS / "plane-mesh.py"))
+    layers, power, fem = engine["copper_tools"](snap)
     cases = {
         name: solve_matrix(name, anchors, snap, layers, power, fem)
         for name, anchors in supply_cases().items()

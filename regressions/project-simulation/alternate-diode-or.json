@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "referenceNet": "GND",
+  "ports": {
+    "usb": {
+      "net": "VBUS",
+      "ref": "U1",
+      "pin": "4"
+    },
+    "chargeOut": {
+      "net": "VBAT",
+      "ref": "U1",
+      "pin": "3"
+    },
+    "chargeG": {
+      "net": "GND",
+      "ref": "U1",
+      "pin": "2"
+    },
+    "prog": {
+      "net": "PROG",
+      "ref": "U1",
+      "pin": "5"
+    },
+    "cell": {
+      "net": "VBAT",
+      "ref": "J2",
+      "pin": "1"
+    },
+    "cellG": {
+      "net": "GND",
+      "ref": "J2",
+      "pin": "2"
+    },
+    "mux": {
+      "net": "VSYS",
+      "ref": "D1",
+      "pin": "1",
+      "radiusMm": 0.3,
+      "layer": 1
+    },
+    "switch": {
+      "net": "VSYS",
+      "ref": "Q1",
+      "pin": "2"
+    },
+    "load": {
+      "net": "VSYS",
+      "ref": "U2",
+      "pin": "8",
+      "radiusMm": 0.22,
+      "layer": 1,
+      "split": true
+    },
+    "loadG": {
+      "net": "GND",
+      "ref": "U2",
+      "pin": "1",
+      "radiusMm": 0.22,
+      "layer": 1
+    },
+    "bulk": {
+      "net": "VSYS",
+      "ref": "C7",
+      "pin": "1"
+    },
+    "bulkG": {
+      "net": "GND",
+      "ref": "C7",
+      "pin": "2",
+      "radiusMm": 0.33,
+      "layer": 1
+    }
+  },
+  "copper": {
+    "system": {
+      "source": [
+        "mux",
+        "bulkG"
+      ],
+      "loads": {
+        "load": [
+          "load",
+          "loadG"
+        ]
+      },
+      "temperatureC": 20,
+      "viaPlatingMm": 0.025,
+      "omitGroundSlotBarrels": true
+    }
+  },
+  "name": "反向隔离的双二极管源 OR 配置回归",
+  "assumptions": [
+    "这是替代拓扑仿真。复用呼吸灯板的端口绑定及 VSYS 铜阻作为验证输入。",
+    "仿真拓扑改用两只二极管做源 OR，电池路径中省略主动开关和充电电流。使用等效二极管观察压降和反向隔离。"
+  ],
+  "benchNodes": [
+    "usbSource",
+    "usbWire",
+    "cellBase",
+    "reverse"
+  ],
+  "circuits": {
+    "diode_or": {
+      "parameters": {
+        "cellV": 3.85,
+        "diodeRs": 0.32,
+        "loadPeak": 0.018
+      },
+      "cards": [
+        "VUSB_SOURCE ${usbSource} 0 PWL(0 5 4.999m 5 5.001m 0 9.999m 0 10.001m 5)",
+        "VUSB_CURRENT ${usbSource} ${usbWire} 0",
+        "RUSB ${usbWire} ${usb} 0.14",
+        "VCELL ${cellBase} 0 ${cellV}",
+        "RCELL ${cellBase} ${cell} .2",
+        "DUSB ${usb} ${mux} ISOLATING",
+        "DBAT ${cell} ${mux} ISOLATING",
+        ".model ISOLATING D(IS=12n N=1.35 RS=${diodeRs} BV=30 IBV=100u)",
+        "CSYSTEM ${bulk} 0 22u",
+        "RCU ${mux} ${load} ${system_load_load}",
+        "ISYSTEM ${load} 0 PULSE(2m ${loadPeak} 1m 10u 10u 0.5m 1m)",
+        "BREVERSE ${reverse} 0 V=max(-i(vusb_current),0)"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "diode_or_handoff",
+      "kind": "charge-switch",
+      "circuit": "diode_or",
+      "analysis": {
+        "type": "tran",
+        "stepS": 2e-06,
+        "stopS": 0.013
+      },
+      "parameters": {},
+      "vectors": {
+        "vsys": "v(${load})",
+        "reverse": "v(${reverse})"
+      },
+      "checks": [
+        {
+          "name": "battery_diode_output_floor",
+          "metric": "min",
+          "vector": "vsys",
+          "min": 3.3,
+          "windowS": [
+            0.0052,
+            0.0098
+          ]
+        },
+        {
+          "name": "battery_diode_forward_drop",
+          "metric": "max",
+          "vector": "vsys",
+          "max": 3.73,
+          "windowS": [
+            0.0074,
+            0.0098
+          ]
+        },
+        {
+          "name": "usb_recovered",
+          "metric": "min",
+          "vector": "vsys",
+          "min": 4.45,
+          "windowS": [
+            0.0103,
+            0.013
+          ]
+        },
+        {
+          "name": "reverse_current",
+          "metric": "max",
+          "vector": "reverse",
+          "max": 1e-06,
+          "windowS": [
+            0.0052,
+            0.0098
+          ]
+        }
+      ]
+    }
+  ]
+}
