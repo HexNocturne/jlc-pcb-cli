@@ -49,6 +49,8 @@ def main():
             checks[-1][2].extend(["--" + flag, getattr(args, flag)])
     checks.extend(
         [
+            ("slot-model", root / "production/slot-model.py", []),
+            ("circuit-intent-model", root / "circuit-intent-model.py", []),
             ("impedance-model", root / "impedance-model.py", []),
             ("plane-mesh-model", root / "plane-power/mesh-tests.py", []),
             ("bottleneck-model", root / "plane-power/bottleneck-tests.py", []),

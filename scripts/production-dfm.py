@@ -86,6 +86,36 @@ def image(p):
     raise ValueError("unsupported aperture " + type(p).__name__)
 
 
+def parse_drill(data, plated):
+    """Expand LCEDA's explicit start/end G85 slots for the Gerbonara parser.
+
+    G00/M15/G01/M16 describes a single tool-width sweep. Return to drill
+    mode for any subsequent round hits and retain the original coordinate units.
+    """
+    if "G85" in data:
+        coordinate = r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+        xy = rf"X{coordinate}Y{coordinate}"
+        slot = re.compile(rf"({xy})G85({xy})")
+        absolute = False
+        lines = []
+        for original in data.splitlines():
+            line = original.strip()
+            if line in ("G90", "ICI,OFF"):
+                absolute = True
+            elif line in ("G91", "ICI,ON"):
+                absolute = False
+            if "G85" in line and not line.startswith(";"):
+                match = slot.fullmatch(line)
+                if not absolute or not match:
+                    raise ValueError("unsupported G85 slot coordinate mode or syntax: " + line)
+                start, end = match.groups()
+                lines.extend(["G00" + start, "M15", "G01" + end, "M16", "G05"])
+            else:
+                lines.append(original)
+        data = "\n".join(lines) + "\n"
+    return ExcellonFile.from_string(data, plated=plated)
+
+
 def composed(data):
     result = GeometryCollection()
     pending = []
@@ -349,7 +379,7 @@ def run(
                     raise ValueError("unknown or conflicting drill plating " + name)
                 plated = plating.pop()
                 drill_names[name.lower()] = name
-                drill = ExcellonFile.from_string(data, plated=plated)
+                drill = parse_drill(data, plated)
                 for o in drill.objects:
                     for prim in o.to_primitives(unit=MM):
                         shape = image(prim)

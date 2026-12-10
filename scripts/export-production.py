@@ -61,8 +61,11 @@ def pins(data):
             continue
         mapping[ref] = {}
         for key, p in comp["pinInfoMap"].items():
+            if not isinstance(p, dict) or "net" not in p:
+                errors.append(f"缺少引脚网络字段 {ref}.{key}")
+                continue
             pin = str(p.get("number", key))
-            net = p.get("net") or ""
+            net = p["net"] or ""
             if pin in mapping[ref] and mapping[ref][pin] != net:
                 errors.append(f"同编号引脚网络冲突 {ref}.{pin}")
             mapping[ref][pin] = net

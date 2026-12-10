@@ -4,7 +4,7 @@
 
 ## 快速开始
 
-1. 安装嘉立创 EDA 专业版桌面客户端，打开目标工程并激活 PCB 页。本仓库的原生 CLI 回归使用 macOS 版 4.1.126。
+1. 安装嘉立创 EDA 专业版桌面客户端，打开目标工程并激活 PCB 页。已在 macOS 客户端 4.1.126 与 4.1.128 上验证原生 CLI 工作流。
 2. 首次安装时，把仓库克隆到 Codex 的技能目录。已有 Git 安装可在其工作目录更新。技能入口是 [SKILL.md](SKILL.md)。
 
    ```sh
@@ -30,7 +30,8 @@ session_id='替换为目标会话 ID'
 |---|---|
 | [制造规则与打样预检](references/pcb-design.md) | 自动识别层数和铜厚，检查线宽线距、孔径与盘径、板边退铜，并区分几何违规和潜在加价项。实际优惠资格按下单时的工艺组合核对。 |
 | [布局布线与贴装](references/layout-assembly.md) | 从原理图或网表核对封装、引脚及网络，处理固定接口、机械约束、BOM 和贴片坐标。 |
-| [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，并逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距。 |
+| [接口与电源连接验收](references/circuit-intent.md) | 逐脚验证 Type-C 两个独立下拉、电池端子极性、充电电流设置和电源切换器件的方向，可用于其他项目指定的电路连接。 |
+| [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距，并解析接口壳脚的绝对坐标 G85 长槽。 |
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |
 | [铺铜压降分析](references/plane-power.md)与[瓶颈修复](references/plane-repair.md) | 给定源电压、供电和地端口及各负载电流，联合计算铜面与孔壁压降。先在副本试算加宽铜颈、调整热焊辐条或增加并联孔的收益；确认具体方案后才改板，重跑 DRC 并对比负载端电压。 |
 | [电路仿真](references/simulation.md) | 从原理图提取电连接，明确模型、激励和判据，通过 ngspice 核验工作点、交流或瞬态响应。 |

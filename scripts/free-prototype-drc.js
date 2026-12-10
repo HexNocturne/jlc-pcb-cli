@@ -192,13 +192,18 @@ const customBindings = Object.values(report.netConstraints).some(
 async function configure() {
   const snapshot = await drc.getCurrentRuleConfiguration();
   const config = JSON.parse(JSON.stringify(snapshot.config));
-  const track = config.Physics.Track.copperThickness1oz;
-  const via = config.Physics["Via Size"].viaSize;
-  const spacing = config.Spacing["Safe Spacing"].copperThickness1oz;
-  for (const rule of [track, via, spacing]) {
-    if (rule.unit !== "mm" || !rule.isSetDefault)
-      throw new Error("Expected default mm rules");
+  function defaultKey(group, label) {
+    const entries = Object.entries(group ?? {}).filter(([, rule]) => rule?.isSetDefault === true);
+    if (entries.length !== 1 || entries[0][1].unit !== "mm")
+      throw Error(label + " 没有唯一可识别的毫米默认规则");
+    return entries[0][0];
   }
+  const trackKey = defaultKey(config.Physics?.Track, "线宽");
+  const viaKey = defaultKey(config.Physics?.["Via Size"], "过孔");
+  const spacingKey = defaultKey(config.Spacing?.["Safe Spacing"], "安全间距");
+  const track = config.Physics.Track[trackKey];
+  const via = config.Physics["Via Size"][viaKey];
+  const spacing = config.Spacing["Safe Spacing"][spacingKey];
   const trackRows = track.form.data;
   const tables = spacing.tables;
   if (
@@ -293,9 +298,9 @@ async function configure() {
       );
     };
     if (
-      !equivalent(track, after.Physics.Track.copperThickness1oz) ||
-      !equivalent(via, after.Physics["Via Size"].viaSize) ||
-      !equivalent(spacing, after.Spacing["Safe Spacing"].copperThickness1oz)
+      !equivalent(track, after.Physics.Track[trackKey]) ||
+      !equivalent(via, after.Physics["Via Size"][viaKey]) ||
+      !equivalent(spacing, after.Spacing["Safe Spacing"][spacingKey])
     ) {
       throw new Error("DRC readback differs. Inspect current configuration.");
     }
