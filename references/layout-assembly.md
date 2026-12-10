@@ -1,0 +1,37 @@
+# 从网表完成普通信号首版布局、布线与装配核验
+
+## 入口与输入
+
+在独立工程副本中打开目标 PCB。来源为原理图时，先在编辑器中完成原理图转 PCB 或更新 PCB，核对器件、封装和引脚映射。来源为外部网表时，保存独立的预期“网络 → 位号、脚号”清单。已有板上布局与布线的修改沿用修复方案的确认流程。
+
+可运行的布局输入见 [layout/netlist.json](../regressions/layout/netlist.json)。在技能目录执行：
+
+~~~sh
+python3 scripts/layout-route.py --cli "$eda_cli" --session "$session_id" --spec layout.json --constraints net-constraints.json --out placement-preview.json
+python3 scripts/layout-route.py --cli "$eda_cli" --session "$session_id" --spec layout.json --constraints net-constraints.json --out layout-result.json --apply
+~~~
+
+- `nets` 给出本次普通信号的逐脚原始连接。程序先从实际器件焊盘核对完整的端点集合。 `components` 中固定器件给定 `placedMil`。有机械位置要求的器件按图纸定位，再锁定。可移动器件提供已考虑旋转的保守矩形占位 `bodyMil`。
+- 对缺少指定坐标的器件，在声明的矩形可用区内按网格采样，依同网邻居的曼哈顿距离、占位和禁布矩形选择位置。布局预览给出实际坐标和目标坐标。该方法适合小型硬板首版摆件。曲线板边、螺钉、异形连接器、电池和插拔路径应通过机械图尺寸折算为保守的矩形限制；立体碰撞需另外用真实 STEP 模型检查。
+- `routing.classes` 指定网络与 mil 线宽，`routing.layers` 指定可走铜层。程序调用内置 ULTRA_FAST 路由器并查询作业至结束。仅对声明的普通网络布线，其余网络加入 skipNets。 `projectConstraints` 可写在 spec 中，或通过同一份 `--constraints` JSON 传给修复与布线入口。含阻抗、电流、时序、专用间距、差分或等长要求的网络先单独规划。程序检查指定普通线宽满足项目的 minWidthMm；区域和网络间规则需专门布线处理。
+- 去耦按电源引脚、电容、地过孔的完整回路校核。估算长度时取 PCB 的实际连线长度及换层位置。高 di/dt 环路、连续参考平面、散热通路需要叠层、铜面和器件热参数；本入口的端点距离评分与 DRC 均未测量这些电气或热指标。专用电源/高速网络的布局、阻抗和温升须单列验证项。
+
+比较报告里的锁定锚点、端点集合、实际走线宽度、未连接标记和全板 DRC 分类。未连接标记按编辑器的违规对象计数，一个开路可能报两个焊盘。路由器的 completed 仅表示作业结束。执行过程中直接编辑副本，失败后以报告列出的失败项和副本状态为准。
+
+## 装配与机械尺寸
+
+~~~sh
+python3 scripts/assembly-preflight.py --cli "$eda_cli" --session "$session_id" --spec assembly-spec.json --out assembly-review
+~~~
+
+脚本调用当前文档的原生 BOM 和贴片坐标导出，保留原始字节，按实际 UTF-16 表头解码后逐位号联查数量、封装、坐标、角度和面别。本版适配专业版默认英文导出字段。坐标取 Ref X/Y 与 PCB 封装原点比较，放置偏心器件时 Mid X/Y 可以与之不同。 `dnp` 为不贴位号，`handPlaced` 为仅进 BOM 的手焊位号。导出物与声明的装配变体不符时报告对应位号。
+
+独立的 [机械输入示例](../regressions/layout/mechanical.json) 包含基准点、顶/底面、角度、锁定和坐标公差，可来自结构图或已审核的对插尺寸。未提供机械基准时，报告会给出锚点检查数为零。高度、外壳间隙、插拔行程、器件实体重叠和钢网开口均需相应图纸或实体模型，装配表匹配只验证数据一致性。
+
+## 离线真机回归
+
+~~~sh
+python3 regressions/layout/run.py --cli "$eda_cli" --out work/layout-regression
+~~~
+
+运行器创建新的本地 .eprj3 工程，离线生成两个同型双脚器件及对应输入网表，再通过内置 CLI 完成摆件、布线、BOM、CPL 和锚点检查。它故意保留一页空原理图，以覆盖外部网表交付。验收记录中的一个 Netlist Error 属于该空图页；两个指定网络的四个端点在布线前后按外部网表逐脚比较。回归另外验证受控网络不能混入普通布线、固定锚点可检测 1 mm 偏移。输出目录须为新目录。

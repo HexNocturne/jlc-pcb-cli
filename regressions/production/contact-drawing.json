@@ -1,0 +1,6 @@
+{
+  "description": "Synthetic mating drawing, viewed from above the populated PCB: the latch faces +Y, three top contacts are numbered left to right. Pitch 40 mil. This drawing is independent of the EDA footprint under test.",
+  "connectors": [
+    {"ref": "J1", "side": "top", "pins": ["1","2","3"], "pin1ToLast": [1,0], "toleranceDeg": 5}
+  ]
+}

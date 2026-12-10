@@ -1,0 +1,3 @@
+-r integrity-requirements.txt
+scipy==1.13.1
+triangle==20250106

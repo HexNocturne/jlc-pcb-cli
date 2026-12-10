@@ -1,0 +1,2 @@
+-r dfm-requirements.txt
+numpy==2.0.2

@@ -1,0 +1,38 @@
+{
+  "name": "RC",
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "859169b38185780d": {
+        "uuid": "859169b38185780d",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "6604afd98a39f581": {
+        "uuid": "6604afd98a39f581",
+        "name": "RC",
+        "board": "859169b38185780d",
+        "source": "",
+        "version": "1",
+        "updateTime": 1
+      }
+    },
+    "sheets": {
+      "3660315a9af3df25": {
+        "uuid": "3660315a9af3df25",
+        "title": "Filter",
+        "schematic_uuid": "6604afd98a39f581",
+        "zIndex": 1,
+        "source": "",
+        "version": "1",
+        "updateTime": 1
+      }
+    }
+  },
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  }
+}

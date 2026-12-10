@@ -1,0 +1,66 @@
+"""Run the installed EDA and CAM regression suites in isolated project copies."""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cli", required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--ngspice")
+    parser.add_argument("--libngspice")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parent
+    folder = args.out.resolve()
+    folder.mkdir(parents=True, exist_ok=False)
+    checks = [
+        ("net-constraints", root / "net-constraints.py", []),
+        ("production", root / "production/run.py", ["--out", str(folder / "cam")]),
+        ("layout-assembly", root / "layout/run.py", ["--out", str(folder / "layout")]),
+        ("integrity", root / "integrity/run.py", ["--out", str(folder / "integrity")]),
+        (
+            "plane-power",
+            root / "plane-power/run.py",
+            ["--out", str(folder / "plane-power")],
+        ),
+        ("simulation", root / "simulation/check-rc.py", []),
+    ]
+    for flag in ("ngspice", "libngspice"):
+        if getattr(args, flag):
+            checks[-1][2].extend(["--" + flag, getattr(args, flag)])
+    checks.extend(
+        [
+            ("impedance-model", root / "impedance-model.py", []),
+            ("plane-mesh-model", root / "plane-power/mesh-tests.py", []),
+            ("bottleneck-model", root / "plane-power/bottleneck-tests.py", []),
+            ("power-model", root / "integrity/power-tests.py", []),
+        ]
+    )
+    results = {}
+    for name, script, extra in checks:
+        with (folder / (name + ".log")).open("w", encoding="utf-8") as log:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(script),
+                    *([] if name.endswith("-model") else ["--cli", args.cli]),
+                    *extra,
+                ],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                cwd=folder,
+            )
+        results[name] = {"exitCode": result.returncode, "log": name + ".log"}
+        print(f"{name}  {result.returncode}", flush=True)
+        (folder / "results.json").write_text(
+            json.dumps(results, indent=2), encoding="utf-8"
+        )
+    return int(any(row["exitCode"] for row in results.values()))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

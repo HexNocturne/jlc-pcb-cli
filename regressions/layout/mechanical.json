@@ -1,0 +1,13 @@
+{
+  "anchors": {
+    "J1": {
+      "xyMm": [
+        6.35,
+        7.62
+      ],
+      "rotationDeg": 0,
+      "layerId": 1,
+      "locked": true
+    }
+  }
+}

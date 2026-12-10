@@ -1,0 +1,87 @@
+{
+  "components": [
+    {
+      "ref": "J1",
+      "fixed": true,
+      "initialMil": [
+        250,
+        300
+      ],
+      "placedMil": [
+        250,
+        300
+      ],
+      "bodyMil": [
+        70,
+        120
+      ]
+    },
+    {
+      "ref": "J2",
+      "fixed": false,
+      "initialMil": [
+        700,
+        650
+      ],
+      "bodyMil": [
+        70,
+        120
+      ]
+    }
+  ],
+  "nets": {
+    "SENSE": [
+      [
+        "J1",
+        "1"
+      ],
+      [
+        "J2",
+        "1"
+      ]
+    ],
+    "RETURN": [
+      [
+        "J1",
+        "2"
+      ],
+      [
+        "J2",
+        "2"
+      ]
+    ]
+  },
+  "mechanical": {
+    "outlineMil": [
+      0,
+      0,
+      900,
+      800
+    ],
+    "centroidClearanceMm": 1.5,
+    "gridMil": 50,
+    "bodyClearanceMil": 30
+  },
+  "routing": {
+    "layers": [
+      {
+        "id": 1,
+        "dir": "H"
+      },
+      {
+        "id": 2,
+        "dir": "V"
+      }
+    ],
+    "classes": [
+      {
+        "name": "TEST",
+        "nets": [
+          "SENSE",
+          "RETURN"
+        ],
+        "width": 10
+      }
+    ]
+  }
+}
