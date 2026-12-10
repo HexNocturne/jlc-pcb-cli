@@ -1,0 +1,46 @@
+{
+  "name": "Breather",
+  "uuid": "fb7e6874fcc871fa",
+  "format": "folder",
+  "boards": [],
+  "config": {
+    "defaultSheet": "d0715b47f8284fc8",
+    "settings": {}
+  },
+  "default_sheet": "d0715b47f8284fc8",
+  "profile": {
+    "boards": {
+      "600a09ac233003a5": {
+        "uuid": "600a09ac233003a5",
+        "title": "Breather",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "1ec8cae113f35e46": {
+        "uuid": "1ec8cae113f35e46",
+        "name": "Control",
+        "board": "600a09ac233003a5",
+        "source": "",
+        "version": "1",
+        "updateTime": 1
+      }
+    },
+    "sheets": {
+      "d0715b47f8284fc8": {
+        "uuid": "d0715b47f8284fc8",
+        "title": "Control",
+        "schematic_uuid": "1ec8cae113f35e46",
+        "zIndex": 1,
+        "source": "",
+        "version": "1",
+        "updateTime": 1
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {},
+    "simSchematics": {},
+    "simulations": {}
+  }
+}

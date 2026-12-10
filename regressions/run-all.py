@@ -47,6 +47,11 @@ def main():
     for flag in ("ngspice", "libngspice"):
         if getattr(args, flag):
             checks[-1][2].extend(["--" + flag, getattr(args, flag)])
+    power_path_args = ["--out", str(folder / "power-path")]
+    for engine in ("ngspice", "libngspice"):
+        if getattr(args, engine):
+            power_path_args.extend(["--" + engine, getattr(args, engine)])
+    checks.append(("power-path", root / "power-path/run.py", power_path_args))
     checks.extend(
         [
             ("slot-model", root / "production/slot-model.py", []),

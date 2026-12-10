@@ -1,0 +1,61 @@
+{
+  "projectRevision": "a2f753a10b8f090b6949a6f76260c382a6ed7ff3",
+  "engine": "ngspice-44.2 shared library",
+  "temperature_C": 27,
+  "referenceDeckSha256": "af7fee12a73e97894fb3480064980a507a293ae1b8f3cc621ebc8f1d498ea516",
+  "circuitSignature": "d91261b815fd6c57e0e6b74fcd8f29e6b3da0c5b4bf3c7cb1c78fe69db794cf9",
+  "waveformSha256LF": "aecde2bd63bc30e507781e4ae44a5143a1000eca643453ea559a1d4062f8a177",
+  "waveformColumn": "LED_A",
+  "results": [
+    {
+      "supply_V": 3.0,
+      "period_s": 3.0530369640000004,
+      "cycles_compared": 5,
+      "period_spread_ms": 9.99999993922529e-05,
+      "led_min_mA": 0.122735784,
+      "led_max_mA": 5.2500591100000005,
+      "envelope_min_V": 0.0123557907,
+      "envelope_max_V": 0.528312798,
+      "min_VCE_V": 0.419838272,
+      "max_sense_error_mV": 0.012720000000077114
+    },
+    {
+      "supply_V": 3.7,
+      "period_s": 3.053036944,
+      "cycles_compared": 5,
+      "period_spread_ms": 0.00010000000116860974,
+      "led_min_mA": 0.151396077,
+      "led_max_mA": 6.47536251,
+      "envelope_min_V": 0.0152388089,
+      "envelope_max_V": 0.651585783,
+      "min_VCE_V": 0.93547809,
+      "max_sense_error_mV": 0.014084000000025299
+    },
+    {
+      "supply_V": 4.2,
+      "period_s": 3.053036944,
+      "cycles_compared": 5,
+      "period_spread_ms": 0.00010000000116860974,
+      "led_min_mA": 0.171869612,
+      "led_max_mA": 7.350641039999999,
+      "envelope_min_V": 0.017298107,
+      "envelope_max_V": 0.739637917,
+      "min_VCE_V": 1.304982045,
+      "max_sense_error_mV": 0.015052000000070898
+    },
+    {
+      "supply_V": 4.7,
+      "period_s": 3.0530369640000004,
+      "cycles_compared": 5,
+      "period_spread_ms": 9.99999993922529e-05,
+      "led_min_mA": 0.192344698,
+      "led_max_mA": 8.22597042,
+      "envelope_min_V": 0.0193574059,
+      "envelope_max_V": 0.827690049,
+      "min_VCE_V": 1.675222316,
+      "max_sense_error_mV": 0.01601600000000758
+    }
+  ],
+  "sourceNetlistSha256": "ec29d67af732b29e833540afe88ce0a6f8376ef0f11fa190abc91f4907fdc27e",
+  "status": "passed"
+}
