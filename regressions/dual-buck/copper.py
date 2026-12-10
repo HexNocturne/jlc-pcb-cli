@@ -83,7 +83,8 @@ def solve_matrix(name, anchors, snap, layers, power, fem):
             test = copy.deepcopy(spec)
             test["loads"][active]["currentA"] = 1.0
             result, _ = fem["solve_step"](model, test, pitch, assembled=assembled)
-            columns.append([l["dropMv"] for l in result["loads"]])
+            # Keep native FEM and replayed JSON identical at the model boundary.
+            columns.append([float(load["dropMv"]) for load in result["loads"]])
             mesh.append({k: result[k] for k in ("nodes", "elements", "kclResidualA")})
         matrix = list(map(list, zip(*columns)))
         if any(
