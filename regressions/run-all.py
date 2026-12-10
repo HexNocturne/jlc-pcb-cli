@@ -20,6 +20,11 @@ def main():
     checks = [
         ("net-constraints", root / "net-constraints.py", []),
         ("production", root / "production/run.py", ["--out", str(folder / "cam")]),
+        (
+            "via-drills",
+            root / "production/via-drills.py",
+            ["--out", str(folder / "via-drills")],
+        ),
         ("layout-assembly", root / "layout/run.py", ["--out", str(folder / "layout")]),
         ("integrity", root / "integrity/run.py", ["--out", str(folder / "integrity")]),
         (

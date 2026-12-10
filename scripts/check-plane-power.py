@@ -251,10 +251,25 @@ def cam_model(snap, nets, layers, report, geometry=None):
             )
         else:
             near[0].update(id=v["id"], primitiveId=v["id"])
+    # A Via-subset hit that lacks an IPC label can still be assigned to the
+    # requested rail by the source via ID already matched to this CAM barrel.
+    rail_holes = {
+        (round(h["x"], 6), round(h["y"], 6)): h
+        for h in barrels if "primitiveId" in h
+    }
     for issue in dfm["issues"]:
-        if (
-            issue["code"] in {"OPEN", "MISSING_CONTACT", "AMBIGUOUS_CONTACT"}
-            and issue.get("net") in nets
+        if issue["code"] == "VIA_IPC_MISSING":
+            hole = rail_holes.get(tuple(round(v, 6) for v in issue["positionMm"]))
+            if hole is not None:
+                conflicts.append({**issue, "net": hole["net"], "id": hole["primitiveId"]})
+            continue
+        affects_net = issue.get("net") in nets or bool(
+            set(issue.get("nets", [])) & set(nets)
+        )
+        if affects_net and (
+            issue["code"]
+            in {"OPEN", "MISSING_CONTACT", "AMBIGUOUS_CONTACT", "VIA_IPC_DUPLICATE"}
+            or issue["code"].startswith("VIA_DRILL_")
         ):
             conflicts.append(issue)
     for name, side, port in ports:

@@ -9,7 +9,7 @@ import re
 import warnings
 import zipfile
 from bisect import bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from gerbonara import ExcellonFile, GerberFile
@@ -24,6 +24,7 @@ from shapely.strtree import STRtree
 # Chord tolerance in mm for CAM arcs. IPC test coordinates may be rounded.
 CHORD = 0.0005
 IPC_TOL = 0.003
+ROUNDING_EPS_MM = 1e-9
 
 
 def arc(a, b, center, clockwise):
@@ -126,6 +127,164 @@ def parts(g):
     )
 
 
+def via_drill_checks(records, circles, drill_names, min_gap, issue):
+    """Cross-check round via hits in LCEDA's Excellon and IPC exports (mm)."""
+    if not math.isfinite(min_gap) or min_gap < 0:
+        raise ValueError("via gap must be finite and nonnegative")
+
+    hit_keys = sorted(circles)
+    inconsistent = {}
+    hits = []
+    declared = set()
+    for x, y, diameter, plated in hit_keys:
+        files = circles[x, y, diameter, plated]
+        index = len(hits)
+        hits.append(
+            dict(
+                centerMm=[x, y], diameterMm=diameter, plated=plated, files=sorted(files)
+            )
+        )
+        for filename in files:
+            if Path(filename).stem.lower().endswith("_via"):
+                declared.add(index)
+                # The matching LCEDA Through.DRL includes its Through_Via subset.
+                aggregate = re.sub(r"_via(?=\.drl$)", "", filename, flags=re.I)
+                if aggregate.lower() in drill_names and aggregate.lower() not in {
+                    f.lower() for f in files
+                }:
+                    inconsistent[index] = drill_names[aggregate.lower()]
+
+    centers = [Point(h["centerMm"]) for h in hits]
+    tree = STRtree(centers)
+    via_records = [r for r in records if r.is_via]
+    matched = defaultdict(list)
+    verified = set()
+    for record in via_records:
+        if record.x is None or record.y is None:
+            raise ValueError("IPC via missing position")
+        xy = [MM(record.x, record.unit), MM(record.y, record.unit)]
+        p = Point(xy)
+        diameter = (
+            MM(record.hole_dia, record.unit) if record.hole_dia is not None else None
+        )
+        evidence = dict(
+            net=record.net_name,
+            positionMm=[round(n, 6) for n in xy],
+            ipcDiameterMm=diameter,
+        )
+        near = sorted(
+            map(
+                int,
+                tree.query(p, predicate="dwithin", distance=IPC_TOL + ROUNDING_EPS_MM),
+            )
+        )
+        if not near:
+            nearest = tree.nearest(p)
+            if nearest is not None:
+                evidence.update(
+                    nearestDrill=hits[nearest],
+                    centerOffsetMm=round(p.distance(centers[nearest]), 6),
+                )
+            issue("VIA_DRILL_UNMATCHED", **evidence)
+            continue
+        for i in near:
+            matched[i].append(record)
+        if len(near) != 1:
+            issue("VIA_DRILL_AMBIGUOUS", drills=[hits[i] for i in near], **evidence)
+            continue
+        i = near[0]
+        hit = hits[i]
+        if not hit["plated"] or record.is_plated is not True:
+            issue(
+                "VIA_DRILL_PLATING", drill=hit, ipcPlated=record.is_plated, **evidence
+            )
+        elif (
+            diameter is None
+            or diameter <= 0
+            or abs(hit["diameterMm"] - diameter) > IPC_TOL + ROUNDING_EPS_MM
+        ):
+            issue("VIA_DRILL_DIAMETER", drill=hit, **evidence)
+        else:
+            verified.add(i)
+    for i, filename in inconsistent.items():
+        verified.discard(i)
+        issue(
+            "VIA_DRILL_FILE_CONFLICT",
+            positionMm=hits[i]["centerMm"],
+            drill=hits[i],
+            missingFrom=filename,
+            nets=[r.net_name for r in matched.get(i, [])],
+        )
+    for i in sorted(declared - matched.keys()):
+        issue("VIA_IPC_MISSING", positionMm=hits[i]["centerMm"], drill=hits[i])
+    for i, labels in matched.items():
+        if len(labels) > 1:
+            verified.discard(i)
+            issue(
+                "VIA_IPC_DUPLICATE",
+                positionMm=hits[i]["centerMm"],
+                drill=hits[i],
+                nets=[r.net_name for r in labels],
+            )
+
+    # An IPC-labelled round hit or a hit in an explicit via drill file establishes
+    # membership. Ordinary component holes are outside this via-to-via rule.
+    via_candidates = {i for i in declared | matched.keys() if hits[i]["plated"]}
+    centers_count = Counter(key[:2] for key in hit_keys)
+    via_ids = sorted(
+        i
+        for i in via_candidates
+        if i not in inconsistent and centers_count[hit_keys[i][:2]] == 1
+    )
+    via_tree = STRtree([centers[i] for i in via_ids])
+    max_radius = max((hits[i]["diameterMm"] / 2 for i in via_ids), default=0)
+    for n, i in enumerate(via_ids):
+        a = hits[i]
+        radius = a["diameterMm"] / 2
+        neighbors = via_tree.query(
+            centers[i], predicate="dwithin", distance=radius + max_radius + min_gap
+        )
+        for m in sorted(int(k) for k in neighbors if k > n):
+            j = via_ids[m]
+            b = hits[j]
+            distance = centers[i].distance(centers[j])
+            gap = distance - radius - b["diameterMm"] / 2
+            if gap + ROUNDING_EPS_MM >= min_gap:
+                continue
+            direction = [
+                (v - u) / distance for u, v in zip(a["centerMm"], b["centerMm"])
+            ]
+            edge_a = [u + radius * t for u, t in zip(a["centerMm"], direction)]
+            edge_b = [
+                v - b["diameterMm"] * t / 2 for v, t in zip(b["centerMm"], direction)
+            ]
+            mid = [(u + v) / 2 for u, v in zip(edge_a, edge_b)]
+            issue(
+                "VIA_HOLE_GAP",
+                positionMm=[round(u, 6) for u in mid],
+                actualMm=round(gap, 6),
+                requiredMm=min_gap,
+                edgePointsMm=[[round(v, 6) for v in edge] for edge in (edge_a, edge_b)],
+                drills=[a, b],
+                nets=[
+                    next((r.net_name for r in matched.get(k, []) if r.net_name), None)
+                    for k in (i, j)
+                ],
+            )
+    verified_hits = {id(matched[i][0]): hit_keys[i] for i in verified}
+    coverage = dict(
+        ipcVias=len(via_records),
+        verifiedVias=len(verified),
+        spacingHoles=len(via_ids),
+        excludedConflictingHits=len(via_candidates) - len(via_ids),
+        minRequiredGapMm=min_gap,
+        ipcMatchToleranceMm=IPC_TOL,
+        uniqueRoundDrills=len(hits),
+        viaSubsetHoles=len(declared),
+    )
+    return coverage, verified_hits
+
+
 def run(
     gerber,
     ipc,
@@ -135,6 +294,7 @@ def run(
     inspect_copper=None,
     inspect_barrel=None,
     inspect_geometry=None,
+    via_gap_mm=0.20,
 ):
     issues = []
     limitations = []
@@ -142,6 +302,9 @@ def run(
     probes = []
     holes = []
     hole_data = {}
+    drill_keys = {}
+    round_drills = defaultdict(set)
+    drill_names = {}
 
     def issue(code, **fields):
         issues.append({"code": code, **fields})
@@ -169,20 +332,43 @@ def run(
                 data = archive.read(name).decode("utf-8-sig")
                 if re.search(r"blind|buried", name, re.I):
                     raise ValueError("blind/buried drill span requires review")
-                plated = "NPTH" not in name.upper() and (
-                    "PTH" in name.upper() or ";TYPE=PLATED" in data.upper()
+                file_type = (
+                    "NPTH"
+                    if "NPTH" in p.name.upper()
+                    else "PTH"
+                    if "PTH" in p.name.upper()
+                    else None
                 )
-                if (
-                    not plated
-                    and "NPTH" not in name.upper()
-                    and "NON_PLATED" not in data.upper()
-                ):
-                    raise ValueError("unknown drill plating " + name)
+                declared_types = set(
+                    re.findall(r"^;TYPE=(PLATED|NON_PLATED)\s*$", data.upper(), re.M)
+                )
+                plating = {t == "PLATED" for t in declared_types}
+                if file_type is not None:
+                    plating.add(file_type == "PTH")
+                if len(plating) != 1:
+                    raise ValueError("unknown or conflicting drill plating " + name)
+                plated = plating.pop()
+                drill_names[name.lower()] = name
                 drill = ExcellonFile.from_string(data, plated=plated)
                 for o in drill.objects:
                     for prim in o.to_primitives(unit=MM):
                         shape = image(prim)
                         holes.append((shape, plated))
+                        if isinstance(prim, gp.Circle):
+                            key = (
+                                round(prim.x, 9),
+                                round(prim.y, 9),
+                                round(2 * prim.r, 9),
+                                plated,
+                            )
+                            round_drills[key].add(name)
+                            drill_keys[id(shape)] = key
+                        elif p.stem.lower().endswith("_via"):
+                            note = (
+                                "过孔钻孔文件包含非圆形槽或路径，圆孔检查未覆盖 " + name
+                            )
+                            if note not in limitations:
+                                limitations.append(note)
                         if plated and inspect_barrel is not None:
                             hole_data[id(shape)] = (
                                 (prim.x, prim.y, 2 * prim.r)
@@ -256,6 +442,7 @@ def run(
         ]
 
     plated_holes = []
+    round_contacts = {}
     for hole, plated in holes:
         if plated:
             # Barrel contacts copper along its wall only (inner antipads stay isolated).
@@ -263,12 +450,17 @@ def run(
             for i in ids[1:]:
                 parent[root(i)] = root(ids[0])
             plated_holes.append((hole, ids))
+            if id(hole) in drill_keys:
+                round_contacts[drill_keys[id(hole)]] = ids
     hole_tree = STRtree([h for h, _ in plated_holes])
     records = Netlist.from_string(
         Path(ipc).read_text(encoding="utf-8-sig"), filename=ipc
     ).test_records
     if not records:
         raise ValueError("empty IPC test record set")
+    via_coverage, verified_hits = via_drill_checks(
+        records, round_drills, drill_names, via_gap_mm, issue
+    )
     by_net = defaultdict(dict)
     by_island = defaultdict(dict)
     npth = [h for h, plated in holes if not plated]
@@ -292,7 +484,11 @@ def run(
                 issue("MISSING_NPTH", **probe)
             continue
         probes.append(probe)
-        if (r.is_plated and r.hole_dia) or r.is_via:
+        if r.is_via:
+            if id(r) not in verified_hits:
+                continue  # A mismatched drill cannot establish this IPC net's connectivity.
+            ids = round_contacts[verified_hits[id(r)]]
+        elif r.is_plated and r.hole_dia:
             hs = hole_tree.query(p.buffer(IPC_TOL), predicate="intersects")
             ids = [i for h in hs for i in plated_holes[h][1]]
         else:
@@ -462,6 +658,7 @@ def run(
         "limitations": limitations,
         "coverage": {
             "orderedCopperLayers": layers,
+            "viaDrills": via_coverage,
             "testPoints": len(probes),
             "ipcMechanicalHoles": mechanical_records,
             "drillShapes": len(holes),
@@ -479,6 +676,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for k in ("gerber", "ipc", "out"):
         ap.add_argument("--" + k, type=Path, required=True)
+    ap.add_argument(
+        "--via-gap-mm",
+        type=float,
+        default=0.20,
+        help="minimum round via hole-edge spacing in mm (default 0.20)",
+    )
     ap.add_argument("--preview-dir", type=Path)
     ap.add_argument("--fpc", type=Path)
     ap.add_argument("--layers", type=int, choices=(2, 4, 6))
@@ -492,6 +695,7 @@ def main():
                 json.loads(args.fpc.read_text()) if args.fpc else None,
                 args.layers,
                 args.preview_dir,
+                via_gap_mm=args.via_gap_mm,
             )
             parser_notes = sorted(
                 {
