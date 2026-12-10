@@ -103,7 +103,7 @@ def bind_ports(spec, pads, layers):
     return used
 
 
-def cam_model(snap, nets, layers, report):
+def cam_model(snap, nets, layers, report, geometry=None):
     from shapely.ops import unary_union
     from shapely.geometry import Point
 
@@ -123,8 +123,13 @@ def cam_model(snap, nets, layers, report):
         for side in ("positive", "negative")
     ]
 
+    def boundaries(board, drills):
+        geometry.update(board=board, drills=drills, occupied={}, copper=planes)
+
     def collect(ext, islands):
         nonlocal unmatched
+        if geometry is not None:
+            geometry["occupied"][ids[ext]] = unary_union([shape for shape, _ in islands])
         groups = {net: [] for net in nets}
         for geom, labels in islands:
             if not labels:
@@ -220,8 +225,10 @@ def cam_model(snap, nets, layers, report):
         barrels.append(h)
 
     dfm, hashes, notes = read_module("integrity-reference.py")["read_cam"](
-        snap["cam"], exts, collect, barrel
+        snap["cam"], exts, collect, barrel, boundaries if geometry is not None else None
     )
+    if geometry is not None:
+        geometry["dfmIssues"] = dfm["issues"]
     # Cross-check drill identities from the native editor. PTH component pads can
     # be valid CAM barrels even if they have no native via primitive.
     for v in snap["vias"]:
@@ -307,7 +314,7 @@ def cam_model(snap, nets, layers, report):
     return planes, [b for b in barrels if len(b["layers"]) >= 2]
 
 
-def inspect(opt, report):
+def inspect(opt, report, geometry=None):
     def invalid(value):
         raise ValueError(f"无效数值 {value}")
 
@@ -330,7 +337,7 @@ def inspect(opt, report):
     layers = {k: {"thicknessMm": t, "zMm": z} for k, (t, z) in centers.items()}
     spec = bind_ports(spec, snap["pads"], layers)
     report["resolvedSpec"] = spec
-    planes, barrels = cam_model(snap, nets, layers, report)
+    planes, barrels = cam_model(snap, nets, layers, report, geometry)
     compute(planes, layers, barrels, spec, report)
     if opt.map and report.get("loads") and report.get("refinements"):
         read_module("plane-map.py")["render"](planes, report, opt.map)

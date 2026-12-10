@@ -15,7 +15,7 @@ DFM = Path(__file__).with_name("production-dfm.py")
 SCALE = {"mil": 0.0254, "mm": 1, "um": 0.001}
 
 
-def read_cam(files, artwork, collect, inspect_barrel=None):
+def read_cam(files, artwork, collect, inspect_barrel=None, inspect_geometry=None):
     with tempfile.TemporaryDirectory(prefix="jlc-reference-") as tmp:
         archive = Path(tmp) / "board.zip"
         ipc = Path(tmp) / "board.356"
@@ -29,6 +29,7 @@ def read_cam(files, artwork, collect, inspect_barrel=None):
                 expected_layers=len(artwork),
                 inspect_copper=collect,
                 inspect_barrel=inspect_barrel,
+                inspect_geometry=inspect_geometry,
             )
         notes = sorted(
             {

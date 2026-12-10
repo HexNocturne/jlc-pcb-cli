@@ -27,6 +27,16 @@ def main():
             root / "plane-power/run.py",
             ["--out", str(folder / "plane-power")],
         ),
+        (
+            "plane-repair",
+            root / "plane-repair/run.py",
+            ["--out", str(folder / "plane-repair")],
+        ),
+        (
+            "plane-rollback",
+            root / "plane-repair/transaction-test.py",
+            ["--out", str(folder / "plane-rollback")],
+        ),
         ("simulation", root / "simulation/check-rc.py", []),
     ]
     for flag in ("ngspice", "libngspice"):
@@ -37,6 +47,7 @@ def main():
             ("impedance-model", root / "impedance-model.py", []),
             ("plane-mesh-model", root / "plane-power/mesh-tests.py", []),
             ("bottleneck-model", root / "plane-power/bottleneck-tests.py", []),
+            ("plane-options-model", root / "plane-repair/option-tests.py", []),
             ("power-model", root / "integrity/power-tests.py", []),
         ]
     )

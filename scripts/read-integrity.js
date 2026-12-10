@@ -88,14 +88,26 @@ for (const o of await eda.pcb_PrimitiveArc.getAll()) {
   if (wanted.has(o.net) && layers.has(o.layer))
     unmodeled(o, "圆弧走线", point(o.startX, o.startY));
 }
+// Geometry getters can be rounded to whole mil in 4.1.126. Keep the native
+// primitive identity and take its precise drill coordinates from the same snapshot.
+const rawVias = new Map();
+for (const line of before.split("\n")) {
+  const split = line.indexOf("||");
+  if (split < 0 || !line.slice(0, split).includes('"VIA"')) continue;
+  const header = JSON.parse(line.slice(0, split));
+  if (header.type === "VIA")
+    rawVias.set(header.id, JSON.parse(line.slice(split + 2).replace(/\|$/, "")));
+}
 for (const o of await eda.pcb_PrimitiveVia.getAll()) {
+  const raw = rawVias.get(o.primitiveId);
+  if (raw && raw.netName !== o.net) throw Error("过孔原生记录和图元网络不一致");
   if (wanted.has(o.net))
     vias.push({
       id: o.primitiveId,
       net: o.net,
-      x: mm(o.x),
-      y: mm(o.y),
-      holeMm: mm(o.holeDiameter),
+      x: mm(raw?.centerX ?? o.x),
+      y: mm(raw?.centerY ?? o.y),
+      holeMm: mm(raw?.holeDiameter ?? o.holeDiameter),
       viaType: o.viaType,
     });
 }

@@ -134,6 +134,7 @@ def run(
     preview_dir=None,
     inspect_copper=None,
     inspect_barrel=None,
+    inspect_geometry=None,
 ):
     issues = []
     limitations = []
@@ -203,6 +204,8 @@ def run(
         issue("STACK_LAYER_COUNT", expected=expected_layers, actual=len(layers))
     board = outline(inventory[".gko"])
     cut = unary_union([h for h, _ in holes])
+    if inspect_geometry is not None:
+        inspect_geometry(board, cut)
     copper = []
     layer_trees = []
     offsets = []
