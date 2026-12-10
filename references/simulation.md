@@ -12,7 +12,7 @@
 
 ## 工程配置驱动的电源仿真
 
-安装本地 ngspice 和 `scripts/plane-requirements.txt` 中的依赖。当前自动采集支持单张原理图和单块 PCB 的本地专业版工程。采集使用隔离副本，对照原理图与 PCB 的原生引脚和网络，从同一版 PCB 导出叠层、走线、焊盘、过孔、Gerber、钻孔及 IPC。ERC 和 DRC 数量随证据保留。原理图与 PCB 网表不一致时，先处理连接差异。
+安装本地 ngspice 和 `scripts/plane-requirements.txt` 中的依赖。采集在本地专业版工程的隔离副本中执行。对照目标板原理图与 PCB 的原生引脚和网络，再从同一 PCB 读取叠层、走线、焊盘、过孔、Gerber、钻孔及 IPC。ERC 和 DRC 数量随证据保留。网表不一致时，按报错中的位号、引脚和网络修正工程后重新采集。
 
 ~~~sh
 python3 scripts/simulate-project.py --cli "$eda_cli" \
@@ -20,7 +20,19 @@ python3 scripts/simulate-project.py --cli "$eda_cli" \
   --out work/power-simulation
 ~~~
 
-用 `--native work/power-simulation/native` 复用已采集的同版数据，可省去 `--cli` 和 `--project`。回放前校验原生文件的 SHA-256。换板或改铜后重新采集。优先使用 PATH 中的 ngspice，也可用 `--ngspice` 或 `--libngspice` 指定本地引擎。
+用 `--native work/power-simulation/native` 复用已采集的同版数据，可省去 `--cli` 和 `--project`。回放校验原生文件的 SHA-256 和配置选中的 PCB。换板或改铜后重新采集。优先使用 PATH 中的 ngspice，也可用 `--ngspice` 或 `--libngspice` 指定本地引擎。
+
+### 指定目标板与跨页端口
+
+多 PCB 工程为每次仿真指定一个 `targetBoard`。将以下 UUID 换成 PCB 文档的 UUID。也可用 `{"pcbName": "Power PCB"}` 按原生 PCB 名称精确选择。遇到重名时使用 UUID。若同时填写两项，两者须指向同一块板。单 PCB 工程可省略此项。缺少选择或匹配失败时，终端会列出可用 PCB 的名称和 UUID。
+
+~~~json
+"targetBoard": { "pcbUuid": "替换为 PCB 文档 UUID" }
+~~~
+
+内置 CLI 按「板子 → PCB 与原理图」关联定位图页，从目标板关联的图页导出整个原理图的原生跨页网表，并逐页记录位号。跨页网络的连通由 EDA 解析。回放沿用同一目标选择。若旧采集缺少目标板目录，需要重新采集后才能使用显式选择。
+
+对跨页设计，可在物理端口的 `ref`、`pin`、`net` 旁加 `pageUuid` 约束页归属。报告的 `targetBoard.pages` 指明关联图页，`ports` 保留实际页 UUID、PCB 焊盘 ID、坐标和铜层。铜阻模型按源端和负载端供回流路径使用目标板实际铜形。
 
 ### 编写项目配置
 
@@ -29,6 +41,7 @@ python3 scripts/simulate-project.py --cli "$eda_cli" \
 | 字段 | 输入与作用 |
 |---|---|
 | `schemaVersion`、`name`、`assumptions` | 版本填写 `1`。记录模型出处、适用工况、温度、输入能力，以及寄生、频率、噪声和验证边界。 |
+| `targetBoard` | 指定目标 PCB 的 UUID 或精确名称。多 PCB 工程必填。 |
 | `referenceNet`、`ports` | 指定原生参考地和端口。端口用 `net` 或 `ref`、`pin`、`net` 核对连接。SPICE 默认将同一原生网络映射至同一节点。用 `split: true` 将某个物理端口建模成独立节点，并在电路模型中加入相应阻抗。 |
 | `devices` | 记录位号、引脚到 `ports` 别名的映射及模型出处。可用 `match` 校验现有原生属性，或用 `scalarProperties` 将属性首个 SPICE 标量读进模板。 |
 | `benchNodes`、`circuits` | 显式声明测试源、热节点、负载、感测节点和电路。每个电路的 `cards` 逐行填写 SPICE 器件、行为源或内嵌模型卡，用 `${别名}` 引用已定义节点和参数。别名使用 ASCII 字母、数字及下划线，并以字母开头。可用合法的 `.model`、`.subckt`、`.ends`、`.param`、`.func` 和 `.options`。 |
@@ -46,6 +59,12 @@ python3 regressions/project-simulation/run.py --cli "$eda_cli" --out work/power-
 ~~~
 
 默认使用仓库夹具。可分别传入 `--pdu-project` 及 `--battery-project` 采集测试工程当前版本。回归包含三档降压的冷启动、双路阶跃、热预算与降档恢复，带载充电终止、再充电和 USB 切换，以及同一原生采集下仅改工程 JSON 的双二极管源选择拓扑。还会注入一项限值失败和一处错误引脚。降压原生工程来自 `11b7620`，电池原生工程来自 `a2f753a`。历史回归继续保留针对原测试板的时序状态机、PWM 纹波与充电终止细化模型。
+
+验证多页、多板采集时运行下列命令。回归从上述原生夹具生成三页双 PCB 工程，分别按名称和 UUID 选板，用两页间的电源网络验证引脚、回流铜阻和波形。随后验证缺少目标、错页、跨页网络变化、另一板采集和另一板铜文件这些错误能被识别。
+
+~~~sh
+python3 regressions/project-simulation/multi-board.py --cli "$eda_cli" --out work/multi-board-regression
+~~~
 
 ## 嘉立创原生仿真页
 
@@ -69,4 +88,4 @@ python3 regressions/simulation/check-rc.py --cli "$eda_cli"
 
 本机验证路径为 EDA CLI 导出普通原理图电连接、显式理想 R/C 模型、外部 ngspice。原生 GUI 引擎在本次流程中未运行。官方示例的仿真页 UUID 用本机公开 openDocument 接口返回空值，已有仿真页的导出须在活动会话实际验证。夹具内未使用器件厂商宏模型。
 
-[嘉立创 EDA 仿真分析](https://prodocs.lceda.cn/cn/simulation/simulation-analysis/)
+[嘉立创 EDA 原理图与板子关联](https://prodocs.lceda.cn/cn/schematic/file-new-schematic-page/index.html) · [嘉立创 EDA 仿真分析](https://prodocs.lceda.cn/cn/simulation/simulation-analysis/)

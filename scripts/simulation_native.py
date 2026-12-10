@@ -12,6 +12,35 @@ from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
+INVENTORY = """
+return {
+    boards: (await eda.dmt_Board.getAllBoardsInfo()) || [],
+    pcbs: (await eda.dmt_Pcb.getAllPcbsInfo()) || [],
+    pages: (await eda.dmt_Schematic.getAllSchematicPagesInfo()) || []
+};
+"""
+OPEN = """
+const {uuid, project, documentType} = __CLI__.args;
+const tab = await eda.dmt_EditorControl.openDocument(uuid);
+if (!tab || !await eda.dmt_EditorControl.waitForDocumentReady(tab, 30000))
+    return false;
+const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+return doc?.uuid === uuid && doc.parentProjectUuid === project &&
+    doc.documentType === documentType;
+"""
+SCH = """
+const {uuid, project, includeNetlist} = __CLI__.args;
+const refs = (await eda.sch_PrimitiveComponent.getAll())
+    .map(part => part.designator).filter(ref => typeof ref === "string" && ref);
+const netlist = includeNetlist
+    ? JSON.parse(await eda.sch_Netlist.getNetlist("JLCEDA"))
+    : null;
+const erc = includeNetlist ? await eda.sch_Drc.check(true, false, true) : null;
+const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
+if (doc?.uuid !== uuid || doc.parentProjectUuid !== project || doc.documentType !== 1)
+    throw Error("Active schematic changed during native acquisition");
+return {refs, netlist, erc};
+"""
 
 
 def cli(binary, *args):
@@ -37,8 +66,99 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def acquire(cli_path, project, dest, nets=None, *, require_clean=True):
-    """Read both netlists and CAM from an isolated copy of the native project."""
+def targets_for(inventory):
+    """Join native document listings by UUID, without relying on document ordering."""
+    boards = inventory["boards"]
+    pages = inventory["pages"]
+    targets = []
+    for pcb in inventory["pcbs"]:
+        project = pcb["parentProjectUuid"]
+        matches = [
+            board
+            for board in boards
+            if (board.get("pcb") or {}).get("uuid") == pcb["uuid"]
+            and board.get("parentProjectUuid") == project
+        ]
+        if len(matches) > 1:
+            raise ValueError(f"PCB {pcb['uuid']} has ambiguous board ownership")
+        board = matches[0] if matches else {}
+        schematic = board.get("schematic") or {}
+        expected = {page["uuid"] for page in (schematic.get("page") or [])}
+        found = [
+            {"uuid": page["uuid"], "name": page["name"]}
+            for page in pages
+            if schematic and page.get("parentSchematicUuid") == schematic["uuid"]
+        ]
+        if expected != {p["uuid"] for p in found} or len(expected) != len(found):
+            raise ValueError(
+                f"Native page inventory is inconsistent for PCB {pcb['uuid']}"
+            )
+        targets.append(
+            dict(
+                pcbUuid=pcb["uuid"],
+                pcbName=pcb["name"],
+                projectUuid=project,
+                boardUuid=board.get("uuid"),
+                boardName=board.get("name"),
+                schematicUuid=schematic.get("uuid"),
+                schematicName=schematic.get("name"),
+                pages=found,
+            )
+        )
+    if len({target["pcbUuid"] for target in targets}) != len(targets):
+        raise ValueError("Native PCB UUIDs are not unique")
+    return targets
+
+
+def select_target(targets, selector):
+    if selector is None:
+        if len(targets) == 1:
+            return targets[0]
+        reason = "Set targetBoard explicitly for a project with multiple PCBs"
+    else:
+        if (
+            not isinstance(selector, dict)
+            or not selector
+            or set(selector) - {"pcbUuid", "pcbName"}
+            or any(not isinstance(s, str) or not s.strip() for s in selector.values())
+        ):
+            raise ValueError("targetBoard requires pcbUuid and/or exact pcbName")
+        matches = [
+            item
+            for item in targets
+            if all(item[key] == value for key, value in selector.items())
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        reason = (
+            "Ambiguous targetBoard; use pcbUuid"
+            if matches
+            else "No PCB matches targetBoard"
+        )
+    available = ", ".join(f"{t['pcbName']} ({t['pcbUuid']})" for t in targets)
+    raise ValueError(f"{reason}. Available PCBs: {available or 'none'}")
+
+
+def captured_target(evidence, selector):
+    """Bind a replay to the same native PCB as fresh acquisition."""
+    targets = evidence.get("availablePcbs")
+    if targets is None:
+        if selector is not None:
+            raise ValueError("Capture has no targetBoard inventory; acquire it again")
+        return None
+    selected = select_target(targets, selector)
+    if selected["pcbUuid"] != evidence["documentUuid"]:
+        raise ValueError(
+            f"Capture PCB {evidence['documentUuid']} does not match targetBoard "
+            f"{selected['pcbName']} ({selected['pcbUuid']})"
+        )
+    return selected
+
+
+def acquire(
+    cli_path, project, dest, nets=None, *, require_clean=True, target_board=None
+):
+    """Read the selected PCB and its associated native cross-page schematic."""
     invoke = runpy.run_path(str(HERE / "repair-pcb.py"))["invoke"]
     compare = runpy.run_path(str(HERE / "export-production.py"))["compare"]
     reader = (HERE / "read-integrity.js").read_text()
@@ -49,44 +169,59 @@ def acquire(cli_path, project, dest, nets=None, *, require_clean=True):
         sid = cli(cli_path, "open", "--headless", "--path", str(path))["sessionId"]
         options = SimpleNamespace(cli=cli_path, session=sid)
 
-        def active(uuid):
-            ready = invoke(
-                options,
-                """const id=__CLI__.args.uuid;
-                const t=await eda.dmt_EditorControl.openDocument(id);
-                return await eda.dmt_EditorControl.waitForDocumentReady(t,30000) &&
-                    (await eda.dmt_SelectControl.getCurrentDocumentInfo())?.uuid === id;""",
-                {"uuid": uuid},
-            )
-            if not ready:
+        def active(uuid, doc_type):
+            args = dict(uuid=uuid, project=target["projectUuid"], documentType=doc_type)
+            if not invoke(options, OPEN, args):
                 raise RuntimeError("Native document did not open: " + uuid)
 
         try:
             for _ in range(90):
-                boards = invoke(
-                    options, "return await eda.dmt_Pcb.getAllPcbsInfo() || []"
-                )
-                if boards:
+                inventory = invoke(options, INVENTORY) or {}
+                if inventory.get("pcbs") and inventory.get("boards"):
                     break
                 time.sleep(0.4)
-            pages = invoke(
-                options,
-                "return await eda.dmt_Schematic.getAllSchematicPagesInfo() || []",
-            )
-            if len(pages) != 1 or len(boards) != 1:
-                raise ValueError("Expected one schematic page and one PCB")
-            active(pages[0]["uuid"])
-            erc = invoke(options, "return await eda.sch_Drc.check(true,false,true)")
-            sch = invoke(
-                options, 'return JSON.parse(await eda.sch_Netlist.getNetlist("JLCEDA"))'
-            )
-            active(boards[0]["uuid"])
-            command = reader[: reader.rfind("return {")] + reader[
-                reader.rfind("return {") :
-            ].replace(
-                "return {",
-                'return {pcbNetlist: JSON.parse(await eda.pcb_Net.getNetlist("JLCEDA")),',
-                1,
+            else:
+                raise RuntimeError(
+                    "Native PCB and board inventory did not become ready"
+                )
+            targets = targets_for(inventory)
+            target = select_target(targets, target_board)
+            if not target["pages"]:
+                raise ValueError(
+                    f"Target PCB {target['pcbName']} has no associated schematic pages"
+                )
+
+            page_refs = {}
+            for index, page in enumerate(target["pages"]):
+                active(page["uuid"], 1)
+                data = invoke(
+                    options,
+                    SCH,
+                    dict(
+                        uuid=page["uuid"],
+                        project=target["projectUuid"],
+                        includeNetlist=index == 0,
+                    ),
+                )
+                page_refs[page["uuid"]] = sorted(set(data["refs"]))
+                if index == 0:
+                    sch, erc = data["netlist"], data["erc"]
+
+            active(target["pcbUuid"], 3)
+            command = (
+                """
+const {pcbUuid, project} = __CLI__.args;
+const pcbBefore = await eda.pcb_Net.getNetlist("JLCEDA");
+"""
+                + reader[: reader.rfind("return {")]
+                + """
+if (doc.uuid !== pcbUuid || doc.parentProjectUuid !== project ||
+    pcbBefore !== await eda.pcb_Net.getNetlist("JLCEDA"))
+    throw Error("Target PCB or native netlist changed during copper acquisition");
+"""
+                + reader[reader.rfind("return {") :].replace(
+                    "return {", "return {pcbNetlist: JSON.parse(pcbBefore),", 1
+                )
             )
             configured_nets = (
                 sorted(set(nets))
@@ -105,6 +240,8 @@ def acquire(cli_path, project, dest, nets=None, *, require_clean=True):
                 powerNets=configured_nets,
                 needCam=True,
                 powerLayout=True,
+                pcbUuid=target["pcbUuid"],
+                project=target["projectUuid"],
             )
             try:
                 snapshot = invoke(options, command, args)
@@ -124,7 +261,10 @@ def acquire(cli_path, project, dest, nets=None, *, require_clean=True):
     pcb = snapshot.pop("pcbNetlist")
     pins = compare(sch, pcb)
     if pins["status"] != "passed":
-        raise ValueError("Schematic and PCB netlists differ")
+        details = dict(errors=pins["errors"][:8], differences=pins["differences"][:8])
+        raise ValueError(
+            f"Target {target['pcbName']}: schematic and PCB netlists differ: {details}"
+        )
     dest.mkdir(parents=True, exist_ok=False)
     write_json(dest / "schematic-netlist.json", sch)
     write_json(dest / "pcb-netlist.json", pcb)
@@ -138,6 +278,19 @@ def acquire(cli_path, project, dest, nets=None, *, require_clean=True):
         dest / "acquisition.json",
         dict(
             documentUuid=snapshot["documentUuid"],
+            availablePcbs=targets,
+            schematicNetlistPageUuid=target["pages"][0]["uuid"],
+            schematicPageReferences=page_refs,
+            nativeCopper=dict(
+                layers=[
+                    {"layerId": layer["layerId"], "name": layer["layerName"]}
+                    for layer in snapshot["stack"]["layers"]
+                    if layer["kind"] == "copper"
+                ],
+                pads=len(snapshot["pads"]),
+                vias=len(snapshot["vias"]),
+                segments=len(snapshot["lines"]),
+            ),
             pcbSourceRenormalizedBeforeAcquisition=renormalized,
             nativePinComparison=pins,
             ercCount=len(erc),

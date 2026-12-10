@@ -60,6 +60,13 @@ def main():
         )
     )
     checks.append(
+        (
+            "multi-board-simulation",
+            root / "project-simulation/multi-board.py",
+            ["--out", str(folder / "multi-board-simulation"), *power_path_args[2:]],
+        )
+    )
+    checks.append(
         ("dual-buck", root / "dual-buck/run.py", ["--out", str(folder / "dual-buck")])
     )
     checks.append(

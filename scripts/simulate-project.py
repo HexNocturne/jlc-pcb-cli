@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -13,7 +14,7 @@ from subprocess import SubprocessError
 from pathlib import Path
 from string import Template
 
-from simulation_native import acquire, sha, write_json
+from simulation_native import acquire, captured_target, write_json
 from simulation_spice import make_engine
 
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
@@ -52,7 +53,7 @@ def add(mapping, name, value):
     mapping[name] = value
 
 
-def bind(config, schematic):
+def bind(config, schematic, evidence, snapshot):
     components = {
         component["props"]["Designator"]: component
         for component in schematic["components"].values()
@@ -70,6 +71,14 @@ def bind(config, schematic):
         raise ValueError(
             f"Reference net {reference} is absent from the native schematic"
         )
+    page_refs = evidence.get("schematicPageReferences", {})
+    ref_pages = {}
+    for page, references in page_refs.items():
+        for ref in references:
+            ref_pages.setdefault(ref, []).append(page)
+    pad_index = {}
+    for pad in snapshot["pads"]:
+        pad_index.setdefault((pad["ref"], str(pad["pin"]), pad["net"]), []).append(pad)
     nodes, native = {}, {}
     net_nodes = {reference: "0"}
     for name, port in config["ports"].items():
@@ -80,12 +89,30 @@ def bind(config, schematic):
         pin = str(port["pin"]) if "pin" in port else None
         if bool(ref) != bool(pin) or (ref and pins.get((ref, pin)) != net):
             raise ValueError(f"{name}: native terminal {ref}.{pin} is not on {net}")
+        pages = ref_pages.get(ref, [])
+        if "pageUuid" in port and port["pageUuid"] not in pages:
+            raise ValueError(
+                f"{name}: {ref} is absent from schematic page {port['pageUuid']}"
+            )
+        pads = pad_index.get((ref, pin, net), [])
+        if ref and not pads:
+            raise ValueError(
+                f"{name}: native PCB copper pad {ref}.{pin} is absent on {net}"
+            )
         key = (ref, pin) if port.get("split") else net
         if port.get("split") and not ref:
             raise ValueError(f"{name}: a split node needs a terminal")
         node = net_nodes.setdefault(key, f"n{len(net_nodes)}")
         add(nodes, name, node)
-        native[name] = {**port, "spiceNode": node}
+        native[name] = dict(port, spiceNode=node)
+        if ref:
+            native[name].update(
+                schematicPageUuids=pages,
+                pcbPads=[
+                    {field: p[field] for field in ("id", "layer", "x", "y")}
+                    for p in pads
+                ],
+            )
     if not any("ref" in port for port in native.values()):
         raise ValueError("Configure at least one native pin binding")
     for name in config.get("benchNodes", []):
@@ -312,19 +339,18 @@ def measure(rows, case, vectors):
     return results
 
 
-def run(config_path, capture, out, engine):
+def run(config, config_sha, capture, out, engine):
     from simulation_copper import read_capture
 
-    config = json.loads(config_path.read_text())
-    if config["schemaVersion"] != 1 or not config["assumptions"] or not config["cases"]:
-        raise ValueError("Schema version 1 requires assumptions and cases")
     evidence, snapshot = read_capture(capture)
     schematic = json.loads((capture / "schematic-netlist.json").read_text())
-    symbols, ports, devices = bind(config, schematic)
+    target = captured_target(evidence, config.get("targetBoard"))
+    symbols, ports, devices = bind(config, schematic, evidence, snapshot)
     copper = extract_copper(config, ports, snapshot, symbols)
     report = dict(
         config=config["name"],
-        configSha256=sha(config_path),
+        configSha256=config_sha,
+        targetBoard=target,
         engine=engine.name,
         evidence=evidence,
         assumptions=config["assumptions"],
@@ -391,13 +417,31 @@ def main():
     if args.project and not args.cli:
         parser.error("--project requires --cli")
     try:
+        config_bytes = args.config.read_bytes()
+        config = json.loads(config_bytes)
+        if (
+            config["schemaVersion"] != 1
+            or not config["assumptions"]
+            or not config["cases"]
+        ):
+            raise ValueError("Schema version 1 requires assumptions and cases")
         args.out.mkdir(parents=True, exist_ok=False)
         native = args.native
         if args.project:
             native = args.out / "native"
-            acquire(args.cli, args.project.resolve(), native, require_clean=False)
+            acquire(
+                args.cli,
+                args.project.resolve(),
+                native,
+                require_clean=False,
+                target_board=config.get("targetBoard"),
+            )
         report = run(
-            args.config, native, args.out, make_engine(args.ngspice, args.libngspice)
+            config,
+            hashlib.sha256(config_bytes).hexdigest(),
+            native,
+            args.out,
+            make_engine(args.ngspice, args.libngspice),
         )
         return 0 if report["status"] == "passed" else 1
     except (
