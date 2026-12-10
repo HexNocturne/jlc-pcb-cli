@@ -365,12 +365,12 @@ def maximum(upper, predicate):
     return lower
 
 
-def evaluate(inputs):
+def evaluate(inputs, nominal=NOMINAL, hot=HOT):
     data = prepared(inputs)
     result = []
     for corner, cable in (
-        (NOMINAL, data["cableLoop_mOhm"]),
-        (HOT, data["hotCableLoop_mOhm"]),
+        (nominal, data["cableLoop_mOhm"]),
+        (hot, data["hotCableLoop_mOhm"]),
     ):
         by_voltage = []
         trip = (

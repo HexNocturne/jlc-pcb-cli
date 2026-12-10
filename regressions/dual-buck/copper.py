@@ -1,4 +1,4 @@
-"""Derive the Rev A power paths from native terminals and post-drill CAM copper."""
+"""Derive the three-rail board power paths from native terminals and post-drill CAM copper."""
 
 import argparse
 import base64
@@ -76,7 +76,9 @@ def solve_matrix(name, anchors, snap, layers, power, fem):
     refinements = []
     for pitch in (0.64, 0.42):
         columns, mesh = [], []
-        assembled = fem["assemble"](model, pitch)
+        # This four-plane fixture includes every connected ground barrel and
+        # the additional Rev B stitching and copper-fill contours.
+        assembled = fem["assemble"](model, pitch, max_elements=320_000)
         for active in range(len(spec["loads"])):
             test = copy.deepcopy(spec)
             test["loads"][active]["currentA"] = 1.0

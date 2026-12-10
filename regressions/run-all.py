@@ -55,6 +55,20 @@ def main():
     checks.append(
         ("dual-buck", root / "dual-buck/run.py", ["--out", str(folder / "dual-buck")])
     )
+    checks.append(
+        (
+            "dual-buck-rev-b",
+            root / "dual-buck/rev-b.py",
+            [
+                "--a-native",
+                str(folder / "dual-buck/native"),
+                "--a-copper",
+                str(folder / "dual-buck/copper.json"),
+                "--out",
+                str(folder / "dual-buck-rev-b"),
+            ],
+        )
+    )
     checks.extend(
         [
             ("buck-layout-model", root / "buck-layout/model.py", []),

@@ -30,7 +30,7 @@ session_id='替换为目标会话 ID'
 |---|---|
 | [制造规则与打样预检](references/pcb-design.md) | 自动识别层数和铜厚，检查线宽线距、孔径与盘径、板边退铜，并区分几何违规和潜在加价项。实际优惠资格按下单时的工艺组合核对。 |
 | [布局布线与贴装](references/layout-assembly.md) | 从原理图或网表核对封装、引脚及网络，处理固定接口、机械约束、BOM 和贴片坐标，按商城料号配准已贴件预览。 |
-| [双路同步降压仿真](references/dual-buck-simulation.md) | 从同一原生网表、叠层和实铜计算时序、PD 切档、开关纹波、负载阶跃及满载与温升。 |
+| [双路同步降压仿真](references/dual-buck-simulation.md) | 从原生网表与生产铜形回归 Rev A / Rev B 的 PG/EN、PD 切档、开关纹波、双路阶跃和热降额。 |
 | [接口与电源连接验收](references/circuit-intent.md) | 逐脚验证 Type-C 两个独立下拉、电池端子极性、充电电流设置和电源切换器件的方向，可用于其他项目指定的电路连接。 |
 | [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距，并解析接口壳脚的绝对坐标 G85 长槽。 |
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |

@@ -1,4 +1,4 @@
-"""Averaged PG/EN, soft-start and contract-transition model for the Rev A PDU."""
+"""Averaged PG/EN, soft-start and contract-transition model for the three-PDO PDU."""
 
 import argparse
 import csv
@@ -46,6 +46,8 @@ class Parts:
     rc_common: float
     rc_input: tuple
     rc_output: tuple
+    bleed_ohm: float = 0.0
+    bleed_hold_ms: float = 0.0
 
 
 def extract(netlist, copper):
@@ -124,6 +126,53 @@ def extract(netlist, copper):
     rise = 2000 / (1e12 * capacitance("C30", "DVDT"))
     pullup = resistance("R7", "VOUT5", "EN3V3")
 
+    bleed_ohm = bleed_hold_ms = 0.0
+    if set(components) & {"U7", "U8", "U9", "Q4", "Q5", "R59"}:
+        check(
+            "U7",
+            {1: "PD_LOST", 2: "GND", 3: "PD_REF", 4: "PD_SENSE", 5: "AUX3V3"},
+            "TLV7011",
+        )
+        check(
+            "U8",
+            {
+                1: "GND",
+                2: "PD_LOST",
+                3: "AUX3V3",
+                4: "GND",
+                5: "BLEED_HOLD",
+                6: "TIME_C",
+                7: "TIME_RC",
+                8: "AUX3V3",
+            },
+            "SN74LVC1G123",
+        )
+        check(
+            "U9",
+            {1: "PD_LOST", 2: "BLEED_HOLD", 3: "GND", 4: "BLEED_CTL", 5: "AUX3V3"},
+            "SN74LVC1G32",
+        )
+        check("Q4", {1: "BLEED_GATE", 2: "GND", 3: "BLEED_D"}, "AO3400A")
+        check("Q5", {1: "INHIBIT_GATE", 2: "GND", 3: "EF_EN"}, "2N7002K")
+        sense, _ = ratio("R50", "R51", "PD_OK", "PD_SENSE")
+        ref, _ = ratio("R52", "R53", "AUX3V3", "PD_REF")
+        threshold = 3.3 * ref / sense
+        if not 3.0 <= threshold <= 5.0 or sense * 28 > 3.3:
+            raise ValueError(
+                "PD_OK sense or comparator reference outside modeled range"
+            )
+        timer_r = resistance("R54", "AUX3V3", "TIME_RC")
+        timer_c = capacitance("C53", "TIME_RC", "TIME_C")
+        bleed_hold_ms = 1.02 * timer_r * timer_c * 1000
+        bleed_ohm = resistance("R59", "VPD", "BLEED_D")
+        for series, pulldown, gate in (
+            ("R55", "R56", "BLEED_GATE"),
+            ("R57", "R58", "INHIBIT_GATE"),
+        ):
+            resistance(series, "BLEED_CTL", gate)
+            resistance(pulldown, gate, "GND")
+        capacitance("C54", "INHIBIT_GATE")
+
     cin = 0
     vout, tss_ms, divider, cout = [], [], [], []
     for index, tag in enumerate(("5", "3V3"), start=1):
@@ -153,7 +202,8 @@ def extract(netlist, copper):
         vout.append(0.8 / r)
         tss_ms.append(capacitance(f"C{index}6", ss) * 1.25 / 2.5e-6 * 1000)
         cin += sum(capacitance(f"C{index}{j}", "VPD") for j in (1, 2, 3))
-        cout.append(sum(capacitance(f"C{index}{j}", rail) for j in (4, 5)) * 1e6)
+        banks = (4, 5, 7, 8) if bleed_ohm else (4, 5)
+        cout.append(sum(capacitance(f"C{index}{j}", rail) for j in banks) * 1e6)
 
     def milliohm(key, pair=False):
         raw = copper[key]
@@ -185,6 +235,8 @@ def extract(netlist, copper):
         milliohm("commonVBUS_mOhm"),
         milliohm("inputCopper_mOhm", pair=True),
         milliohm("outputCopper_mOhm", pair=True),
+        bleed_ohm,
+        bleed_hold_ms,
     )
 
 
@@ -213,6 +265,7 @@ class Case:
     cable_r: float = 0.05
     recovery_ms: float = 0.050
     resistance_state_leak_a: float = 0.0
+    bleed_hold_ms: float = -1.0
     initial_out_v: tuple = (0.0, 0.0)
 
     @property
@@ -334,6 +387,9 @@ def simulate(parts, case, step_ms=0.002, capture=False):
     ready_after_event = [None, None]
     vbus = 5.0
     off_pg_window = [[], []]
+    last_pg = False
+    hold_until = -1.0
+    hold_ms = parts.bleed_hold_ms if case.bleed_hold_ms < 0 else case.bleed_hold_ms
 
     def event(t, name, data=True):
         s.events.append({"ms": round(t, 6), "signal": name, "value": data})
@@ -352,8 +408,17 @@ def simulate(parts, case, step_ms=0.002, capture=False):
         else:
             s.source_high_since = -1.0
 
+        if parts.bleed_ohm and last_pg and not pd_pg:
+            hold_until = t + hold_ms
+        last_pg = pd_pg
+        vpd_discharge = bool(parts.bleed_ohm and (not pd_pg or t < hold_until))
+
         vbus = clip_zero(source - joint_r * s.current)
-        ef_en_pin = clip_zero(vbus - 0.12) * parts.uv_ratio if pd_pg else 0.0
+        ef_en_pin = (
+            clip_zero(vbus - 0.12) * parts.uv_ratio
+            if pd_pg and not vpd_discharge
+            else 0.0
+        )
         ov_pin = vbus * parts.ov_ratio
         if ov_pin >= case.ovpin[0]:
             if s.ovlo_since < 0:
@@ -500,6 +565,8 @@ def simulate(parts, case, step_ms=0.002, capture=False):
         bleed = s.vpd / parts.vpd_bleed_ohm + s.vpd / (
             parts.en5_bleed_on_ohm if s.pg else parts.en5_bleed_off_ohm
         )
+        if vpd_discharge:
+            bleed += s.vpd / parts.bleed_ohm
         buck_idle = 3e-6 if s.vpd > 2.7 else 0.0
         reverse_leak = case.resistance_state_leak_a if s.reverse_at >= 0 else 0.0
         demand = sum(demands) + raw + bleed + buck_idle + reverse_leak
@@ -546,6 +613,7 @@ def simulate(parts, case, step_ms=0.002, capture=False):
             minima["vpd_v"] = min(minima["vpd_v"], s.vpd)
         states = {
             "CH224_PG_ASSERTED": pd_pg,
+            "VPD_DISCHARGE": vpd_discharge,
             "U4_PG": s.pg,
             "U2_EN": rails[0].enable,
             "U2_PG": rails[0].pg,
@@ -566,7 +634,14 @@ def simulate(parts, case, step_ms=0.002, capture=False):
                     pgth,
                     s.vpd,
                     source_path,
-                    *map(int, states.values()),
+                    *map(
+                        int,
+                        (
+                            state
+                            for name, state in states.items()
+                            if name != "VPD_DISCHARGE"
+                        ),
+                    ),
                     en_pin[0],
                     en_pin[1],
                     rails[0].out_v,

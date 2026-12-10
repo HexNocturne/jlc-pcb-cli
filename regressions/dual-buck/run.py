@@ -31,7 +31,7 @@ def run(script, *args):
     subprocess.run([sys.executable, str(HERE / script), *map(str, args)], check=True)
 
 
-def simulate(native, out, cached_copper=None):
+def native_inputs(native, out, cached_copper=None):
     evidence, snap = read_capture(native)
     layout = imported_layout(snap)
     layout_path = out / "layout.json"
@@ -67,6 +67,13 @@ def simulate(native, out, cached_copper=None):
     )
     copper_path = out / "copper.json"
     write_json(copper_path, copper)
+    return evidence, layout, copper
+
+
+def simulate(native, out, cached_copper=None):
+    evidence, _, _ = native_inputs(native, out, cached_copper)
+    layout_path = out / "layout.json"
+    copper_path = out / "copper.json"
     digest = evidence["sha256"]["schematic-netlist.json"]
     netlist = native / "schematic-netlist.json"
     budget_path = out / "budget.json"

@@ -21,3 +21,15 @@
 `checks.json` 的通过表示数值和故障回归成立。降档暂态掉电、纹波或阶跃超线、过流和温升由各自工程报告保留。按网络表记录负载位置、当前 PDO、电流预算和实际电压，后续把样机数据与同一条件的模型输出关联。
 
 补充阅读 [PG/EN 与 PD 切档](../regressions/dual-buck/sequence.md)、[开关纹波与负载阶跃](../regressions/dual-buck/transient.md)及[持续负载和温升](../regressions/dual-buck/thermal.md)。
+
+## Rev B 对比回归
+
+~~~sh
+.venv/bin/python regressions/dual-buck/rev-b.py --cli "$eda_cli" --out work/pdu-rev-b-001
+~~~
+
+默认从两个随 skill 维护的工程冷打开，核对原理图与 PCB 的原生网表、ERC/DRC、Gerber、钻孔和 IPC。传入 `--project` 可用同拓扑的 Rev B 工程取代夹具。离线复算传入 `--a-native`、`--b-native`，也可按采集文件哈希复用各自的铜阻报告。
+
+Rev B 由 PG 撤销触发 470 Ω VPD 泄放，最短关断由单稳态保持，泄放同时钳低 eFuse EN。脚本从原生网表验证比较器、单稳态、逻辑门和两个 MOSFET 逐脚连接，读取定时 RC、电阻、输出电容及软启动值。六向切档覆盖 PG 保持和释放。15→9 V 另覆盖 5/20/50 ms PG 空窗、电容和电阻容差。布局有三套盘中热孔局部规则。生产文件仍通过完整铜连通与孔位检查。
+
+阶跃从 0.5 A 同时切入各档，比较 Rev A/B 的相同负载，再覆盖 Rev B 标称和保守降额、两种 PWM 相位、输出设定偏差、单路 3 A 及保守超载。热分析分别输出改板后实铜搭配原热阻与目标热阻的值。热阻、PD 过渡、器件控制环路和 MLCC 有效电容需用首板校准。完整用例和两种角点的固定条件见[回归说明](../regressions/dual-buck/rev-b.md)。

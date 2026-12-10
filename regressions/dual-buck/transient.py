@@ -185,7 +185,11 @@ def read_inputs(netlist, layout, copper):
         if not inductance_value.startswith("XAL5030-222MEC "):
             raise ValueError(f"{lref} part model differs from fixture")
         inductance = units(inductance_value, "H")
-        cout = sum(units(between(f"C{index}{n}", out, "GND"), "F") for n in (4, 5))
+        cap_refs = [f"C{index}{n}" for n in (4, 5)]
+        additional = [f"C{index}{n}" for n in (7, 8)]
+        if any(ref in components for ref in additional):
+            cap_refs += additional
+        cout = sum(units(between(ref, out, "GND"), "F") for ref in cap_refs)
         # Cx3 is AVIN bypass and shares this net; ideal lump includes both 100 nF parts.
         cin = sum(units(between(f"C{index}{n}", "VPD", "GND"), "F") for n in (1, 2, 3))
         high = resistance(f"R{index}1", out, fb)

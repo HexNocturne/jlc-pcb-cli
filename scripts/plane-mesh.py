@@ -270,7 +270,7 @@ def triangulate(piece, pitch, remaining, min_angle=20):
     return pts, tri, grads, twice_area / 2, abc
 
 
-def assemble(m, pitch):
+def assemble(m, pitch, *, max_elements=MAX_ELEMENTS):
     nodes = NodeMap()
     for _ in m["contacts"]:
         nodes.new()
@@ -286,7 +286,7 @@ def assemble(m, pitch):
                     nodes.join(i, j)
         for piece in parts:
             pts, tri, grads, areas, vertices = triangulate(
-                piece, pitch, MAX_ELEMENTS - count, m.get("minMeshAngleDeg", 20)
+                piece, pitch, max_elements - count, m.get("minMeshAngleDeg", 20)
             )
             count += len(tri)
             indices = np.array([nodes.new() for _ in pts], dtype=np.int64)
