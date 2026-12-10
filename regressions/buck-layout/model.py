@@ -9,7 +9,8 @@ from shapely.geometry import box
 from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent
-assess = runpy.run_path(str(HERE.parents[1] / "scripts/check-buck-layout.py"))["assess"]
+checks = runpy.run_path(str(HERE.parents[1] / "scripts/check-buck-layout.py"))
+assess = checks["assess"]
 spec = json.loads((HERE / "pdu.json").read_text())
 pads, vias, barrels = [], [], []
 copper = {("GND", 2): box(-5, -5, 45, 5)}
@@ -105,4 +106,13 @@ for p in parallel:
     if p["ref"] == "L2" and p["pin"] == "2":
         p["x"], p["y"] = 25, 0
 assert "INDUCTOR_AXES" in codes(p=parallel)
-print("two buck cells, 48 barrels, seven injected geometry faults verified")
+long_land = dict(x=0, y=0, shapeMil=["RECT", 0.25 / 0.0254, 2 / 0.0254], angleDeg=90)
+near_land = dict(long_land, x=1.3, shapeMil=["RECT", 0.25 / 0.0254, 0.25 / 0.0254])
+toe_copper = box(0.65, -0.12, 1.45, 0.12)
+assert checks["contact_path"](toe_copper, long_land, near_land, 0.7, 0.1)
+assert not checks["contact_path"](
+    toe_copper, dict(long_land, angleDeg=0), near_land, 0.7, 0.1
+)
+print(
+    "two buck cells, 48 barrels, seven geometry faults and elongated pad contacts verified"
+)

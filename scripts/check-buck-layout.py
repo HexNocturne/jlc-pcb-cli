@@ -82,8 +82,9 @@ def contact_path(copper, start_pad, end_pad, length, width):
         radius = min(w, h) * MIL / 2 - width / 2 - 0.005
         if radius <= 0:
             return []
+        land_extent = max(w, h) * MIL / 2
         safe = prep(
-            copper.intersection(Point(center).buffer(radius + width + 0.1)).buffer(
+            copper.intersection(Point(center).buffer(land_extent + width + 0.1)).buffer(
                 -width / 2
             )
         )
@@ -95,6 +96,18 @@ def contact_path(copper, start_pad, end_pad, length, width):
                     (
                         center[0] + radius * factor * math.cos(angle),
                         center[1] + radius * factor * math.sin(angle),
+                    )
+                )
+        # Narrow rectangular IC lands can carry the valid return corridor at a
+        # heel or toe well outside the central inscribed circle.
+        if shape == "RECT":
+            long_axis = math.radians(p["angleDeg"] + (90 if h > w else 0))
+            span = land_extent - width / 2 - 0.005
+            for factor in (-0.8, -0.4, 0.4, 0.8):
+                points.append(
+                    (
+                        center[0] + span * factor * math.cos(long_axis),
+                        center[1] + span * factor * math.sin(long_axis),
                     )
                 )
         return [a for a in points if safe.covers(Point(a))]
