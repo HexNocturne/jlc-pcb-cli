@@ -99,6 +99,39 @@ def compile_order(native, items, out):
     ):
         raise ValueError("Selection and native BOM/CPL mount coverage differ")
 
+    mismatches = []
+    for ref in sorted(active):
+        item = items[ref]
+        expected = {
+            "BOM Value": item["boardValue"],
+            "BOM Footprint": item["boardFootprint"],
+            "CPL Footprint": item["boardFootprint"],
+            "Mount": item["mount"],
+            "Manufacturer Part": fields.get(ref, {}).get("Manufacturer Part", ""),
+            "Supplier Part": fields.get(ref, {}).get("Supplier Part", ""),
+        }
+        actual = {
+            "BOM Value": bom[ref]["Value"],
+            "BOM Footprint": bom[ref]["Footprint"],
+            "CPL Footprint": cpl[ref]["Footprint"],
+            "Mount": placement_mount[ref],
+            "Manufacturer Part": bom[ref]["Manufacturer Part"].strip(),
+            "Supplier Part": bom[ref]["Supplier Part"].strip(),
+        }
+        if ref in fields:
+            expected["Manufacturer"] = fields[ref]["Manufacturer"]
+            actual["Manufacturer"] = bom[ref]["Manufacturer"].strip()
+        for field, value in expected.items():
+            if actual[field] != value:
+                mismatches.append(
+                    f"{ref} {field}: native {actual[field]!r}, selection {value!r}"
+                )
+    if mismatches:
+        raise ValueError(
+            "Native assembly attributes differ from selection:\n  "
+            + "\n  ".join(mismatches)
+        )
+
     bom_groups, positions, separate = defaultdict(list), {}, []
     for ref, item in items.items():
         kind = item["mount"]
@@ -107,30 +140,8 @@ def compile_order(native, items, out):
             item.get("code") or "",
             item["boardFootprint"],
         )
-        if kind != "dnp":
-            present = bom[ref]
-            place = cpl[ref]
-            if (
-                present["Value"] != item["boardValue"]
-                or present["Footprint"] != footprint
-                or place["Footprint"] != footprint
-                or placement_mount[ref] != kind
-            ):
-                raise ValueError(
-                    f"{ref}: native assembly attributes differ from selection"
-                )
-            expected = {
-                key: fields.get(ref, {}).get(key, "")
-                for key in ("Manufacturer Part", "Supplier Part")
-            }
-            if ref in fields:
-                expected["Manufacturer"] = fields[ref]["Manufacturer"]
-            if any(present[key].strip() != v for key, v in expected.items()):
-                raise ValueError(
-                    f"{ref}: verified supplier attributes are missing in native BOM"
-                )
-
         if kind == "smd":
+            place = cpl[ref]
             bom_groups[(mpn, footprint, code)].append(ref)
             coordinates = [
                 number(place[k], True) if place[k].strip() else "" for k in POSITION

@@ -44,7 +44,7 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 
 从目标工程和选定器件的资料绑定引脚功能、拓扑、模型、限值和制造参数。将具体料号、封装引脚表、测试工况和预期值保存在对应的工程规格或回归夹具中。
 
-- **选型与 SMT**　按[布局布线与装配核验](references/layout-assembly.md)用内置 CLI 查询和回填已确认的 MPN、C 编号。替代料先核对引脚、工况降额及相关功能，确认后回填，重跑 DRC、生产 DFM，重新生成同版 BOM/CPL 和装配预览。
+- **选型与 SMT**　按[器件标准化与发布选型对账](references/layout-assembly.md#器件标准化与发布选型对账)用内置 CLI 对照商城、原理图、PCB 和原生 BOM 按位号核验。替代料先核对引脚、工况降额及相关功能，确认后回填，重跑 DRC、生产 DFM，重新生成同版 BOM/CPL 和装配预览。
 - **布局布线**　按同一指南从原理图或外部网表核对端点、固定件和禁布区，再调用内置路由器。
 - **字符丝印**　按[字符丝印排版与验收](references/layout-assembly.md#字符丝印排版与验收)运行 [check-silkscreen.py](scripts/check-silkscreen.py)，用同版 Gerber 按位号检查漏标、重标、面别、实际字高、笔画和露铜净距，再核对首脚、极性和实装后可读性。
 - **字符丝印修复**　用 [repair-silkscreen.py](scripts/repair-silkscreen.py) 生成逐位号方案和修改前后预览。取得用户对该版方案的确认后，才在工程副本通过内置 CLI 写入，并冷启动复查丝印、DRC 与生产 DFM。[确认后修复字符丝印](references/layout-assembly.md#确认后修复字符丝印)
