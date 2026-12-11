@@ -8,18 +8,36 @@ async function stableSource() {
   const src = await eda.sys_FileManager.getDocumentSource();
   if (typeof src !== "string" || !src.length)
     throw Error("无法核对 PCB 快照版本");
-  // 4.1.126 regenerates these three header fields on every read of an unchanged PCB.
-  return src
-    .split("\n")
-    .map((line) => {
-      if (!line.startsWith('{"type":"DOCHEAD"}||')) return line;
-      const data = JSON.parse(line.slice(line.indexOf("||") + 2, -1));
+  const stable = [];
+  const padNets = new Map();
+  for (const line of src.split("\n")) {
+    if (!/^\{"type":"(?:DOCHEAD|COMPONENT|PAD_NET)"[,}]/.test(line)) {
+      stable.push(line);
+      continue;
+    }
+    const split = line.indexOf("||");
+    const header = JSON.parse(line.slice(0, split));
+    const data = JSON.parse(line.slice(split + 2).trimEnd().replace(/\|$/, ""));
+    if (header.type === "DOCHEAD") {
+      // The editor regenerates these fields when reading the same document.
       delete data.client;
       delete data.updateTime;
       delete data.version;
-      return JSON.stringify(data);
-    })
-    .join("\n");
+    } else if (header.type === "PAD_NET") {
+      // CAM export can reorder independent pad assignments and reticket them.
+      if (padNets.has(header.id)) throw Error("发现重复的 PCB 焊盘网络记录");
+      delete header.ticket;
+      padNets.set(header.id, JSON.stringify([header, data]));
+      continue;
+    } else if (data.pinSwapInfo) {
+      data.pinSwapInfo = Object.fromEntries(
+        Object.keys(data.pinSwapInfo).sort().map((key) => [key, data.pinSwapInfo[key]]),
+      );
+    }
+    stable.push(JSON.stringify([header, data]));
+  }
+  for (const id of [...padNets.keys()].sort()) stable.push(padNets.get(id));
+  return stable.join("\n");
 }
 const before = await stableSource();
 const stack = await eda.pcb_Layer.getStackup();
