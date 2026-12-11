@@ -92,6 +92,27 @@ python3 scripts/check-silkscreen.py --cli "$eda_cli" --session "$session_id" \
 
 `silkscreen.json` 按位号列出测量值及问题。退出码 0 表示通过，1 表示有待处理项，2 表示采集或输入不完整。运行 `python3 regressions/silkscreen/run.py --cli "$eda_cli" --out work/silkscreen-regression` 可用随技能维护的发布版工程和生产归档做原生回归。
 
+### 确认后修复字符丝印
+
+用已保存的原生工程运行 `plan`。多板工程用 `--pcb` 指定唯一 PCB 名称或 UUID。默认执行常规丝印限值，其他下单工艺用 `--profile` 选取。原先批准省略的 DNP 或裸铜测试点用 `--exclude-ref` 保留在计划中。
+
+~~~sh
+python3 scripts/repair-silkscreen.py plan --cli "$eda_cli" \
+  --project "$project" --out work/silk-plan
+~~~
+
+方案按位号给出缺陷、原有文字、保留或删除项及新文字位置。需要重排时用原生 Gerber 样张验证字号与笔画，在器件附近避让露铜、其他丝印、板边和同面焊盘包络。包络是装配体的近似，预览仍应检查实体遮挡。锁定文字、无法归属的图形及附近无可用位置的位号保留为人工项。留存 `plan.json` 和实际面别的前后对照 SVG，请用户确认这版方案及人工项。
+
+~~~sh
+python3 scripts/repair-silkscreen.py apply --cli "$eda_cli" \
+  --project "$project" --plan work/silk-plan/plan.json \
+  --confirm "$approved_plan_sha256" --out work/silk-approved
+~~~
+
+执行时用完整计划 SHA-256 和原生工程摘要核对确认版本。副本保存后冷启动，重新导出 Gerber 和 IPC-D-356A，并复跑丝印、原生 DRC、生产 DFM。核验已确认位号的问题消失、各检查无新增问题、其他位号未变，且铜层、阻焊、钢网、钻孔及 IPC 记录一致。通过时 `result.json` 给出修复后的工程路径和前后问题数，`before/` 与 `after/` 保留证据。验证失败时保留报告供诊断。若缺陷仅存在于外部 Gerber，先用原生工程重导文件，再用检查命令复核交付归档。
+
+用 `python3 regressions/silkscreen/repair.py --cli "$eda_cli" --out work/silk-repair-regression` 复跑修复回归。
+
 ## SMT 贴装与预览
 
 交付贴片工程或 SMT BOM/CPL 时，同批交付实装顶视图、斜视图、底视图和逐位号模型来源清单。单面装配也交付底视图，用于检查底层丝印、露铜、孔槽、通孔件及混合安装件的引脚和壳脚。交付说明应直接链接三种预览及模型清单。

@@ -312,10 +312,10 @@ def contours_equal(layer_a, layer_b, geometry):
     return a.symmetric_difference(b).area <= TOL**2
 
 
-def audit(binary, captured, production, limits, excluded, supplied):
-    native = files(base64.b64decode(captured["zip"], validate=True))
+def audit(binary, captured, production, limits, excluded, supplied, *, matches=None):
     final = files(production)
     if supplied:
+        native = files(base64.b64decode(captured["zip"], validate=True))
         for ext, geometry in [
             (".gko", cam["outline"]),
             *[(ext, cam["composed"]) for row in LAYERS.values() for ext in row[2:]],
@@ -425,6 +425,8 @@ def audit(binary, captured, production, limits, excluded, supplied):
         record["status"] = "measured"
         if full and ink.area and min(common / wanted, common / ink.area) >= INK_RATIO:
             usable_templates[layer].append((mark, expected))
+            if matches is not None:
+                matches[mark["id"]] = (layer, tuple(sorted(indices)))
         if repeated:
             label_issue("DUPLICATE_GERBER_DRAW")
         _, bottom, _, top = rotate(ink, -mark["rotation"], origin=at).bounds

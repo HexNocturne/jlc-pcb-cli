@@ -27,6 +27,11 @@ def main():
         ),
         ("layout-assembly", root / "layout/run.py", ["--out", str(folder / "layout")]),
         ("silkscreen", root / "silkscreen/run.py", ["--out", str(folder / "silkscreen")]),
+        (
+            "silkscreen-repair",
+            root / "silkscreen/repair.py",
+            ["--out", str(folder / "silkscreen-repair")],
+        ),
         ("integrity", root / "integrity/run.py", ["--out", str(folder / "integrity")]),
         (
             "plane-power",
