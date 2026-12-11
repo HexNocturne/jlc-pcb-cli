@@ -149,19 +149,18 @@ def bodies(data):
     }
 
 
-def preview(folder, layer, board, exposed, old, new, hints):
+def preview(folder, layer, board, exposed, old, new, hints, occupied=None):
     side = layers[layer][0]
     a, b, c, d = board.bounds
     w, h = c - a + 2, d - b + 2
 
     def panel(ink, at, caption):
+        shapes = [(board, "#16453e"), (exposed, "#d6a858"), (ink, "#f1efdc")]
+        if occupied is not None:
+            shapes.append((occupied, "#8b687c"))
         colored = [
             shape.simplify(0.025).svg(scale_factor=0.02, fill_color=color)
-            for shape, color in [
-                (board, "#16453e"),
-                (exposed, "#d6a858"),
-                (ink, "#f1efdc"),
-            ]
+            for shape, color in shapes
             if not shape.is_empty
         ]
         for ref, xy in hints[at]:

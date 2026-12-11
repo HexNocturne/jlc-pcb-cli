@@ -113,6 +113,8 @@ python3 scripts/repair-silkscreen.py apply --cli "$eda_cli" \
 
 用 `python3 regressions/silkscreen/repair.py --cli "$eda_cli" --out work/silk-repair-regression` 复跑修复回归。
 
+涉及实体遮挡、装配面镜像、首脚、极性和接口功能字样时，继续执行[实装丝印核验](assembly-silkscreen.md)。
+
 ## SMT 贴装与预览
 
 交付贴片工程或 SMT BOM/CPL 时，同批交付实装顶视图、斜视图、底视图和逐位号模型来源清单。单面装配也交付底视图，用于检查底层丝印、露铜、孔槽、通孔件及混合安装件的引脚和壳脚。交付说明应直接链接三种预览及模型清单。

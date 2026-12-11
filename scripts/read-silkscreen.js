@@ -35,10 +35,22 @@ if (atlas) {
   ));
 }
 
+function textRecord(t) {
+  return {
+    ref:t.ref, id:t.primitiveId, owner:t.owner, source:t.source, layer:t.layer,
+    at:[t.x * mm, t.y * mm], font:t.fontFamily, fontSize:t.fontSize,
+    lineWidth:t.lineWidth, align:t.alignMode, rotation:t.rotation,
+    mirror:t.mirror, reverse:t.reverse, keyVisible:t.keyVisible, locked:!!t.primitiveLock
+  };
+}
+
 async function readLabels() {
+  const withAssembly = __CLI__.args.assembly;
   const parts = await eda.pcb_PrimitiveComponent.getAll();
   const positions = parts.map(c => ({
-    ref:c.designator, id:c.primitiveId, layer:c.layer, at:[c.x * mm, c.y * mm]
+    ref:c.designator, id:c.primitiveId, layer:c.layer, at:[c.x * mm, c.y * mm],
+    ...(withAssembly ? {rotation:c.rotation,
+      footprint:{name:c.footprint?.name,uuid:c.footprint?.uuid}} : {})
   }));
   const refs = new Set(positions.map(c => c.ref));
   const ids = [];
@@ -48,36 +60,42 @@ async function readLabels() {
     .filter(a => a.key === "Designator" && a.valueVisible).map(a => ({
       ...a, ref:a.value, owner:a.parentPrimitiveId, source:"attribute"
     })) : [];
-  for (const t of await eda.pcb_PrimitiveString.getAll()) {
-    if (refs.has(t.text) && (t.layer === 3 || t.layer === 4))
-      marks.push({...t, ref:t.text, source:"text"});
-  }
-  const labels = marks.map(t => ({
-    ref:t.ref, id:t.primitiveId, owner:t.owner, source:t.source, layer:t.layer,
-    at:[t.x * mm, t.y * mm], font:t.fontFamily, fontSize:t.fontSize,
-    lineWidth:t.lineWidth, align:t.alignMode, rotation:t.rotation,
-    mirror:t.mirror, reverse:t.reverse, keyVisible:t.keyVisible, locked:!!t.primitiveLock
-  }));
+  const standalone = (await eda.pcb_PrimitiveString.getAll()).filter(t => t.layer === 3 || t.layer === 4)
+    .map(t => ({...t, ref:t.text, source:"text"})).sort((a,b) => a.primitiveId.localeCompare(b.primitiveId));
+  marks.push(...standalone.filter(t => refs.has(t.text)));
+  const paths = withAssembly ? (await eda.pcb_PrimitivePolyline.getAll()).filter(p =>
+    [3,4].includes(p.getState_Layer())).map(p => ({
+      id:p.getState_PrimitiveId(), layer:p.getState_Layer(), source:"path",
+      points:p.getState_Polygon().getSource(), widthMm:p.getState_LineWidth() * mm,
+      locked:!!p.getState_PrimitiveLock()
+    })).sort((a,b) => a.id.localeCompare(b.id)) : undefined;
   return {
     parts: positions.sort((a,b) => a.id.localeCompare(b.id)),
-    labels: labels.sort((a,b) => a.id.localeCompare(b.id))
+    labels: marks.map(textRecord).sort((a,b) => a.id.localeCompare(b.id)),
+    ...(withAssembly ? {texts:standalone.map(textRecord), paths} : {})
   };
 }
 
 const captured = await readLabels();
 const zip = await encode(await gerber.getGerberFile("Production"));
-let repair;
-if (__CLI__.args.repair) {
+let repair, assembly;
+if (__CLI__.args.repair || __CLI__.args.assembly) {
   const pads = {};
   for (const p of captured.parts) {
     pads[p.id] = (await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(p.id))
-      .map(pad => [pad.x * mm, pad.y * mm]);
+      .map(pad => ({pin:pad.padNumber, net:pad.net ?? "", at:[pad.x * mm, pad.y * mm]}))
+      .sort((a,b) => String(a.pin).localeCompare(String(b.pin)) ||
+        a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.net.localeCompare(b.net));
   }
-  repair = {pads, ipc:await (await gerber.getIpcD356AFile("Production")).text(),
-            drc:await eda.pcb_Drc.checkDetailed()};
+  if (__CLI__.args.repair)
+    repair = {pads:Object.fromEntries(Object.entries(pads).map(([id, pp]) => [id, pp.map(p => p.at)])),
+              ipc:await (await gerber.getIpcD356AFile("Production")).text(),
+              drc:await eda.pcb_Drc.checkDetailed()};
+  if (__CLI__.args.assembly)
+    assembly = {pads, cpl:await encode(await gerber.getPickAndPlaceFile("Placement","csv","mm"))};
 }
 const end = await eda.dmt_SelectControl.getCurrentDocumentInfo();
 if (end?.uuid !== doc.uuid || end.parentProjectUuid !== doc.parentProjectUuid ||
     JSON.stringify(captured) !== JSON.stringify(await readLabels()))
   throw Error("采集丝印期间 PCB 已切换或位号已修改");
-return {pcb:doc.uuid, ...captured, zip, repair};
+return {pcb:doc.uuid, ...captured, zip, repair, assembly};

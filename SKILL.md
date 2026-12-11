@@ -48,6 +48,7 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 - **布局布线**　按同一指南从原理图或外部网表核对端点、固定件和禁布区，再调用内置路由器。
 - **字符丝印**　按[字符丝印排版与验收](references/layout-assembly.md#字符丝印排版与验收)运行 [check-silkscreen.py](scripts/check-silkscreen.py)，用同版 Gerber 按位号检查漏标、重标、面别、实际字高、笔画和露铜净距，再核对首脚、极性和实装后可读性。
 - **字符丝印修复**　用 [repair-silkscreen.py](scripts/repair-silkscreen.py) 生成逐位号方案和修改前后预览。取得用户对该版方案的确认后，才在工程副本通过内置 CLI 写入，并冷启动复查丝印、DRC 与生产 DFM。[确认后修复字符丝印](references/layout-assembly.md#确认后修复字符丝印)
+- **实装遮挡与方向**　用 [assembly-silkscreen.py](scripts/assembly-silkscreen.py) 将原生封装、CPL 和最终 Gerber 与工程的实体投影及方向标记规则对照。检查顶底面，展示按位号的预览并取得确认后，再修改工程副本。[实装丝印核验](references/assembly-silkscreen.md)
 - **接口与电源极性**　按[接口与电源连接验收](references/circuit-intent.md)把独立资料中的关键引脚、物料属性、应悬空脚和专用网络端点分别与原理图和 PCB 的原生导出比对。
 - **已有板修复**　先按[网络约束与生产核验](references/production-verification.md)读取网络类、差分对、等长组及原生规则绑定，再补上项目明示的限制。将受控网络及其处理原因和普通网络的修复建议一并展示。
 - **送厂前**　按同一指南逐脚比较原理图与 PCB，用最终 Gerber、Excellon 和 IPC-D-356A 复查实际铜连通、圆形贯通过孔的孔位、孔径和孔边距。有 FPC 时引入独立对接图纸。
