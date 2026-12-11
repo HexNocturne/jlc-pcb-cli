@@ -50,7 +50,7 @@ class Parts:
     bleed_hold_ms: float = 0.0
 
 
-def extract(netlist, copper):
+def extract(netlist, copper, *, inhibit_value="2N7002K"):
     components = {}
     for part in netlist["components"].values():
         ref = part["props"]["Designator"]
@@ -153,7 +153,7 @@ def extract(netlist, copper):
             "SN74LVC1G32",
         )
         check("Q4", {1: "BLEED_GATE", 2: "GND", 3: "BLEED_D"}, "AO3400A")
-        check("Q5", {1: "INHIBIT_GATE", 2: "GND", 3: "EF_EN"}, "2N7002K")
+        check("Q5", {1: "INHIBIT_GATE", 2: "GND", 3: "EF_EN"}, inhibit_value)
         sense, _ = ratio("R50", "R51", "PD_OK", "PD_SENSE")
         ref, _ = ratio("R52", "R53", "AUX3V3", "PD_REF")
         threshold = 3.3 * ref / sense

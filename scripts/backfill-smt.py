@@ -36,8 +36,12 @@ const components = await eda.sch_PrimitiveComponent.getAll();
 for (const {ref, fields} of updates) {
   const matches = components.filter(c=>c.designator===ref);
   if (matches.length !== 1) throw Error("位号无法唯一定位 " + ref);
-  const updated = await eda.sch_PrimitiveComponent.modify(matches[0].primitiveId, fields);
-  if (!updated || Object.entries(fields).some(([k,v])=>updated[k]!==v))
+  const id = matches[0].primitiveId;
+  if (!await eda.sch_PrimitiveComponent.modify(id, fields)) throw Error("写入失败 " + ref);
+  const updated = await eda.sch_PrimitiveComponent.get(id);
+  const {otherProperty, ...direct} = fields;
+  if (!updated || Object.entries(direct).some(([k,v])=>updated[k]!==v) ||
+      (otherProperty && updated.getState_OtherProperty()?.Value !== otherProperty.Value))
     throw Error("料号属性写入失败 " + ref);
 }
 return await eda.sch_Document.save();
@@ -111,6 +115,11 @@ def require_parts(netlist, items):
         for field, expected in (
             ("Value", item["boardValue"]),
             ("FootprintName", item["boardFootprint"]),
+            *(
+                (("Supplier Part", item["expectedSupplierPart"]),)
+                if "expectedSupplierPart" in item
+                else ()
+            ),
         ):
             if props.get(field) != expected:
                 raise ValueError(
@@ -129,19 +138,24 @@ def require_vendors(netlist, updated, stage):
             )
 
 
-def design_identity(netlist):
+def design_identity(netlist, display_refs):
     return {
         ref: {
             **entry,
-            "props": {k: v for k, v in entry["props"].items() if k not in VENDOR},
+            "props": {
+                k: v
+                for k, v in entry["props"].items()
+                if k not in VENDOR
+                and (ref not in display_refs or k not in {"Name", "Value"})
+            },
         }
         for ref, entry in components(netlist).items()
     }
 
 
-def pcb_identity(source):
-    """Canonical native board primitives, library bodies and rules, excluding vendor keys."""
-    docs = {}
+def pcb_identity(source, display_refs):
+    """Preserve native board geometry and rules across approved attribute edits."""
+    records, display_ids = [], set()
     doc = None
     for row in source.split("\n"):
         if not row.strip():
@@ -154,23 +168,38 @@ def pcb_identity(source):
         if kind == "DOCHEAD":
             doc = (data["docType"], data["uuid"])
         elif kind != "FONT":
-            if doc[0] == "PCB" and kind == "COMPONENT":
-                if isinstance(data.get("attrs"), dict):
-                    data["attrs"] = {
-                        k: v for k, v in data["attrs"].items() if k not in VENDOR
-                    }
             if (
-                doc[0] == "PCB"
+                display_refs
+                and doc[0] == "PCB"
                 and kind == "ATTR"
                 and data
-                and data.get("key") in VENDOR
+                and data.get("key") == "Designator"
+                and data.get("value") in display_refs
             ):
-                continue
-            docs.setdefault(doc, []).append(
-                json.dumps(
-                    [kind, header.get("id"), data], sort_keys=True, ensure_ascii=False
-                )
+                display_ids.add((doc, data["parentId"]))
+            records.append((doc, kind, header.get("id"), data))
+    docs = {}
+    for doc, kind, primitive, data in records:
+        if (
+            doc[0] == "PCB"
+            and kind == "COMPONENT"
+            and isinstance(data.get("attrs"), dict)
+        ):
+            omit = VENDOR | (
+                {"Name", "Value"} if (doc, primitive) in display_ids else set()
             )
+            data["attrs"] = {k: v for k, v in data["attrs"].items() if k not in omit}
+        if doc[0] == "PCB" and kind == "ATTR" and data:
+            if data.get("key") in VENDOR:
+                continue
+            if (
+                data.get("key") in {"Name", "Value"}
+                and (doc, data.get("parentId")) in display_ids
+            ):
+                data.pop("value", None)
+        docs.setdefault(doc, []).append(
+            json.dumps([kind, primitive, data], sort_keys=True, ensure_ascii=False)
+        )
     return {doc: sorted(rows) for doc, rows in docs.items()}
 
 
@@ -205,21 +234,40 @@ def session(binary, project, selector):
         cli(binary, "session", "close", "--session", sid)
 
 
-def snapshot(invoke, active, target):
+def snapshot(invoke, active, target, display_refs):
     active(target["pages"][0]["uuid"], 1)
     sch = invoke(SCH_NETLIST)
     erc = invoke("return await eda.sch_Drc.check(true,false,true)")
     active(target["pcbUuid"], 3)
     pcb = invoke(PCB_NETLIST)
-    geometry = pcb_identity(invoke(PCB_SOURCE))
+    geometry = pcb_identity(invoke(PCB_SOURCE), display_refs)
     drc = invoke("return await eda.pcb_Drc.checkDetailed()")
     return sch, pcb, geometry, erc, drc
 
 
 def run(binary, project, selector, updates, items, out):
     compare = runpy.run_path(str(HERE / "export-production.py"))["compare"]
+    display = {
+        ref: item["replacementValue"]
+        for ref, item in items.items()
+        if "replacementValue" in item
+    }
+    if any(
+        ref not in updates or not isinstance(value, str) or not value.strip()
+        for ref, value in display.items()
+    ):
+        raise ValueError(
+            "Replacement display values require a material assignment and nonempty text"
+        )
+    expected = {
+        ref: {
+            **props,
+            **({"Name": display[ref], "Value": display[ref]} if ref in display else {}),
+        }
+        for ref, props in updates.items()
+    }
     with session(binary, project, selector) as (invoke, active, target):
-        sch, pcb, geometry, prior_erc, _ = snapshot(invoke, active, target)
+        sch, pcb, geometry, prior_erc, _ = snapshot(invoke, active, target, display)
         require_parts(sch, items)
         require_parts(pcb, items)
         if compare(sch, pcb)["status"] != "passed":
@@ -244,7 +292,20 @@ def run(binary, project, selector, updates, items, out):
         for page in target["pages"]:
             uuid = page["uuid"]
             writes = [
-                dict(ref=ref, fields={other_properties[k]: v for k, v in props.items()})
+                dict(
+                    ref=ref,
+                    fields={
+                        **{other_properties[k]: v for k, v in props.items()},
+                        **(
+                            {
+                                "name": display[ref],
+                                "otherProperty": {"Value": display[ref]},
+                            }
+                            if ref in display
+                            else {}
+                        ),
+                    },
+                )
                 for ref, props in updates.items()
                 if page_refs[ref] == [uuid]
             ]
@@ -260,7 +321,7 @@ def run(binary, project, selector, updates, items, out):
         target,
     ):
         active(target["pages"][0]["uuid"], 1)
-        require_vendors(invoke(SCH_NETLIST), updates, "cold schematic before sync")
+        require_vendors(invoke(SCH_NETLIST), expected, "cold schematic before sync")
         active(target["pcbUuid"], 3)
         if (
             invoke(
@@ -270,7 +331,7 @@ def run(binary, project, selector, updates, items, out):
             is not True
         ):
             raise RuntimeError("Native PCB schematic import failed")
-        require_vendors(invoke(PCB_NETLIST), updates, "PCB before save")
+        require_vendors(invoke(PCB_NETLIST), expected, "PCB before save")
         if invoke("return await eda.pcb_Document.save()") is not True:
             raise RuntimeError("Native PCB save failed")
     with session(binary, project, {"pcbUuid": target["pcbUuid"]}) as (
@@ -278,15 +339,15 @@ def run(binary, project, selector, updates, items, out):
         active,
         target,
     ):
-        new_sch, new_pcb, new_geometry, erc, drc = snapshot(invoke, active, target)
-    require_vendors(new_sch, updates, "cold schematic")
-    require_vendors(new_pcb, updates, "cold PCB")
-    if design_identity(sch) != design_identity(new_sch) or design_identity(
-        pcb
-    ) != design_identity(new_pcb):
-        raise ValueError(
-            "A non-procurement netlist field changed during synchronization"
+        new_sch, new_pcb, new_geometry, erc, drc = snapshot(
+            invoke, active, target, display
         )
+    require_vendors(new_sch, expected, "cold schematic")
+    require_vendors(new_pcb, expected, "cold PCB")
+    if design_identity(sch, display) != design_identity(
+        new_sch, display
+    ) or design_identity(pcb, display) != design_identity(new_pcb, display):
+        raise ValueError("An unapproved netlist field changed during synchronization")
     if geometry != new_geometry:
         different = sorted(
             {
@@ -324,6 +385,10 @@ def run(binary, project, selector, updates, items, out):
             procurementErcWarnings=sourcing_erc,
             drcCount=drc["totalCount"],
             pcbDesignDataUnchanged=True,
+            approvedDisplayChanges={
+                ref: {"before": items[ref]["boardValue"], "after": value}
+                for ref, value in display.items()
+            },
             parts=updates,
         ),
     )

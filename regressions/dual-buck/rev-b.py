@@ -13,6 +13,7 @@ from pathlib import Path
 import budget
 import sequence
 import transient
+import trial
 from acquire import SCRIPTS, acquire, sha, write_json
 from run import native_inputs
 
@@ -206,7 +207,10 @@ def operating_points(copper, corner, loads):
     }
 
 
-def compare(a_native, b_native, out, a_copper=None, b_copper=None):
+def compare(a_native, b_native, out, a_copper=None, b_copper=None, material_trial=None):
+    inhibit_value = (
+        trial.verify_parts(b_native, material_trial) if material_trial else "2N7002K"
+    )
     inputs = []
     for name, native, cache in (
         ("rev-a", a_native, a_copper),
@@ -220,7 +224,8 @@ def compare(a_native, b_native, out, a_copper=None, b_copper=None):
         inputs.append((evidence, layout, copper, netlist))
     (a_ev, a_layout, a_cu, a_net), (b_ev, b_layout, b_cu, b_net) = inputs
 
-    a_seq, b_seq = sequence.extract(a_net, a_cu), sequence.extract(b_net, b_cu)
+    a_seq = sequence.extract(a_net, a_cu)
+    b_seq = sequence.extract(b_net, b_cu, inhibit_value=inhibit_value)
     if (
         a_seq.bleed_ohm
         or not 446.5 <= b_seq.bleed_ohm <= 493.5
@@ -310,16 +315,21 @@ def compare(a_native, b_native, out, a_copper=None, b_copper=None):
             max(x["temperature_C"].values()) <= 110 for x in hot_loads.values()
         ),
     }
+    results = ["sequence.json", "transient.json", "thermal.json"]
+    if material_trial:
+        trial_report = trial.evaluate(
+            material_trial, b_seq, rb, b_board, b_trip, ROOM_LOADS, HOT_LOADS, BANDS
+        )
+        accepted.update(trial_report["checks"])
+        write_json(out / "material-trial.json", trial_report)
+        results.append("material-trial.json")
     report = {
         "status": "passed" if all(accepted.values()) else "issues",
         "checks": accepted,
         "nominalDownshiftOutage_ms": {"revA": a_to9, "revB": b_to9},
         "nativeA": a_ev,
         "nativeB": b_ev,
-        "resultsSha256": {
-            name: sha(out / name)
-            for name in ("sequence.json", "transient.json", "thermal.json")
-        },
+        "resultsSha256": {name: sha(out / name) for name in results},
         "modelNotes": [
             "A/B netlists, copper resistance and connectivity are tied to each CLI capture.",
             "The CH224A PD waveform, hold time coefficient, reference errors and switching control loop are modeled.",
@@ -342,6 +352,9 @@ def main():
         "--project", type=Path, help="use this Rev B project instead of the fixture"
     )
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument(
+        "--material-trial", type=Path, help="Board-owned material trial profile"
+    )
     for rev in ("a", "b"):
         p.add_argument(f"--{rev}-native", type=Path)
         p.add_argument(f"--{rev}-copper", type=Path)
@@ -360,7 +373,8 @@ def main():
         acquire_fixture(o.cli, "rev-a", a_native)
     if not o.b_native:
         acquire_fixture(o.cli, "rev-b", b_native, o.project)
-    return compare(a_native, b_native, o.out, o.a_copper, o.b_copper)
+    profile = json.loads(o.material_trial.read_text()) if o.material_trial else None
+    return compare(a_native, b_native, o.out, o.a_copper, o.b_copper, profile)
 
 
 if __name__ == "__main__":
