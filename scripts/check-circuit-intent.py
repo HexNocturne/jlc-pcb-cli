@@ -23,22 +23,44 @@ def check(spec, netlist):
     issues = []
     endpoints = {}
     for ref, requirement in expected.items():
-        if not isinstance(requirement.get("pins"), dict) or not requirement["pins"]:
-            raise ValueError(f"missing pin requirements for {ref}")
-        for number, net in requirement["pins"].items():
+        present = requirement.get("pins", {})
+        absent = requirement.get("absentPins", [])
+        if (
+            not isinstance(present, dict)
+            or not isinstance(absent, list)
+            or not (present or absent)
+            or any(not isinstance(pin, str) or not pin.strip() for pin in absent)
+            or len(absent) != len(set(absent))
+            or set(present).intersection(absent)
+        ):
+            raise ValueError(f"missing or conflicting pin requirements for {ref}")
+        if ref not in pins:
+            issues.append({"rule": "missing-component", "ref": ref})
+        actual_pins = pins.get(ref, {})
+        for number in absent:
+            if number in actual_pins:
+                issues.append(
+                    {
+                        "rule": "unexpected-pin",
+                        "ref": ref,
+                        "pin": number,
+                        "actual": actual_pins[number],
+                    }
+                )
+        for number, net in present.items():
             if net is not None and (not isinstance(net, str) or not net):
                 raise ValueError(f"expected named net or null for {ref}.{number}")
             endpoints.setdefault(net, set()).add((ref, number))
-            if number not in pins.get(ref, {}):
+            if number not in actual_pins:
                 issues.append(dict(rule="missing-pin", ref=ref, pin=number))
-            elif pins[ref][number] != (net or ""):
+            elif actual_pins[number] != (net or ""):
                 issues.append(
                     dict(
                         rule="pin-net",
                         ref=ref,
                         pin=number,
                         expected=net,
-                        actual=pins[ref][number],
+                        actual=actual_pins[number],
                     )
                 )
         for key, value in requirement.get("properties", {}).items():
@@ -70,6 +92,9 @@ def check(spec, netlist):
         status="incomplete" if errors or not pins else "issues" if issues else "passed",
         requiredComponents=len(expected),
         requiredPins=sum(map(len, endpoints.values())),
+        requiredAbsentPins=sum(
+            len(item.get("absentPins", [])) for item in expected.values()
+        ),
         exclusiveNets=spec.get("exclusiveNets", []),
         errors=errors,
         issues=issues,

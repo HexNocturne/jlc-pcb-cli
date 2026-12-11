@@ -36,12 +36,17 @@ def query_once(code):
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             body = json.load(response)
+        if not isinstance(body, dict):
+            raise ValueError("Malformed JLCPCB response")
         if body.get("code") != 200:
             raise ValueError(f"JLCPCB response code {body.get('code')}")
         page = body["data"]["componentPageInfo"]
-        if not isinstance(page.get("list"), list):
+        if not isinstance(page, dict) or not isinstance(page.get("list"), list):
             raise ValueError("Missing component records")
-        hits = [entry for entry in page["list"] if entry.get("componentCode") == code]
+        records = page["list"]
+        if any(not isinstance(entry, dict) for entry in records):
+            raise ValueError("Malformed component record")
+        hits = [entry for entry in records if entry.get("componentCode") == code]
         if not hits:
             if int(page["total"]) > len(page["list"]):
                 raise ValueError("Search page did not exhaust nonexact candidates")

@@ -88,6 +88,7 @@ def main():
             ("buck-layout-model", root / "buck-layout/model.py", []),
             ("slot-model", root / "production/slot-model.py", []),
             ("circuit-intent-model", root / "circuit-intent-model.py", []),
+            ("smt-stock-model", root / "smt-stock-model.py", []),
             ("impedance-model", root / "impedance-model.py", []),
             ("plane-mesh-model", root / "plane-power/mesh-tests.py", []),
             ("bottleneck-model", root / "plane-power/bottleneck-tests.py", []),

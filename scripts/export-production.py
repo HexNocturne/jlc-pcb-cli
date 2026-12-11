@@ -45,7 +45,7 @@ return {uuid:doc.uuid,schematicError,schematic,pcb,stack:before,nativeDfm,zip:bt
 """
 
 
-def pins(data):
+def pins(data, unnumbered=None):
     mapping = {}
     errors = []
     for comp in data["components"].values():
@@ -66,6 +66,12 @@ def pins(data):
                 continue
             pin = str(p.get("number", key))
             net = p["net"] or ""
+            if not pin:
+                if net:
+                    errors.append(f"未编号焊盘带网络 {ref}: {net}")
+                elif unnumbered is not None:
+                    unnumbered.append(ref)
+                continue
             if pin in mapping[ref] and mapping[ref][pin] != net:
                 errors.append(f"同编号引脚网络冲突 {ref}.{pin}")
             mapping[ref][pin] = net
@@ -75,8 +81,9 @@ def pins(data):
 def compare(source, board):
     if source is None:
         return {"status": "incomplete", "reason": "缺少原理图网表"}
-    a, ae = pins(source)
-    b, be = pins(board)
+    source_unnumbered, board_unnumbered = [], []
+    a, ae = pins(source, source_unnumbered)
+    b, be = pins(board, board_unnumbered)
     findings = []
     for ref in sorted(a.keys() | b.keys()):
         if ref not in a or ref not in b:
@@ -104,6 +111,10 @@ def compare(source, board):
         "pcbRefs": len(b),
         "schematicPins": sum(map(len, a.values())),
         "pcbPins": sum(map(len, b.values())),
+        "unnumberedNetlessEntries": {
+            "schematic": sorted(source_unnumbered),
+            "pcb": sorted(board_unnumbered),
+        },
         "errors": ae + be,
         "differences": findings,
     }
