@@ -72,3 +72,27 @@ python3 regressions/layout/run.py --cli "$eda_cli" --out work/layout-regression
 python3 scripts/assembly-preflight.py --cli "$eda_cli" --session "$session_id" \
   --spec assembly-spec.json --with-cam --out assembly-review
 ~~~
+
+## 回填已选料号并导出 SMT 下单文件
+
+工程维护选型 JSON 数组。每组包含 `references`、`boardValue`、`boardFootprint` 和 `mount`，按设计值与板上封装分组。同一 C 编号可以对应多个设计值分组。采购项提供 `manufacturer`、完整 `mpn` 和已核验的 `code`。装配分类包括 `smd`、`mixedMount`、`throughHole`、`boardOnly`、`dnp`。混合安装、通孔件可记录 `note` 和未取得商城编号时的制造商订货号，裸铜特征保留空采购字段。
+
+1. 在新版输出目录生成隔离副本。由 CLI 核对当前图页和位号，用原生 API 写入制造商、制造商型号及供应商编号。保存原理图，重新打开后同步 PCB，再冷启动校验原理图、PCB、逐脚连接和 PCB 图元。多板工程用 `--pcb-uuid` 或唯一的 `--pcb-name` 指定目标。
+2. 复核 `backfill.json`，核验 PCB DRC、引脚和任何原理图 ERC 告警。只有原生 `ATTRMATCHCODE` 警告且涉及带 C 编号的位号才列为采购属性告警，原始规则和受影响位号保留在报告。器件标准化时核对完整订货号、引脚和封装；保持已验证的自建封装。 [器件标准化](https://prodocs.lceda.cn/cn/schematic/side-panel-left-device-standardization/)
+3. 打开已回填副本，激活目标 PCB，导出同版原生 BOM、CPL 和 CAM。用输出校验通过且哈希吻合的原生文件生成 UTF-8 CSV。下单 BOM 的 `Comment` 使用完整 MPN，数量按单板，CPL 保留原生面别、角度和毫米坐标。混合安装、通孔件、裸铜特征和 DNP 单列在 `separate-process.csv`。对混合安装分别确认 SMT 焊端与通孔壳脚的工序，对需要代贴的通孔件确认插装和焊接能力。 [嘉立创 BOM 与坐标规范](https://www.jlc.com/portal/server_guide_48022.html)
+4. 按目标 SMT 区域和下单数量复核精确 C 编号、完整型号、库类别、库存及采购或寄料资格。`check-smt-stock.py` 查询 JLCPCB 国际公开贴装库，保留时标，按 C 编号合计裸需求。实际下单再核对损耗、最小贴装数量、单双面服务、客户私有库和具体工单的代贴资格。国内 SMT 工单用国内贴片库核验；商城库存、国际贴装库存和国内贴装库存分别记录。空结果、访问限制和缺料均记录到未通过项。替代料先重新完成电气、引脚和封装选型。
+
+~~~sh
+python3 scripts/backfill-smt.py --cli "$eda_cli" --project "$project" \
+  --selection parts.json --out vendor-roundtrip
+
+# 打开 vendor-roundtrip/project 下的工程并激活已选 PCB，使用该会话 ID。
+python3 scripts/assembly-preflight.py --cli "$eda_cli" --session "$session_id" \
+  --spec assembly-spec.json --with-cam --out assembly-review
+python3 scripts/export-smt-order.py --native assembly-review --selection parts.json --out smt-order
+python3 scripts/check-smt-stock.py --selection parts.json --board-count 5 --out smt-order/stock.json
+python3 scripts/production-dfm.py --gerber assembly-review/gerber.zip --ipc assembly-review/board.356 \
+  --out smt-order/production-dfm.json
+~~~
+
+归档写入后的原生工程、下单 BOM/CPL、分工清单、库存证据及预检和 DFM 报告。按实际服务的贴装预览复核极性、方向和原点后再确认工单。

@@ -29,7 +29,7 @@ session_id='替换为目标会话 ID'
 | 任务 | 输入与结果 |
 |---|---|
 | [制造规则与打样预检](references/pcb-design.md) | 自动识别层数和铜厚，检查线宽线距、孔径与盘径、板边退铜，并区分几何违规和潜在加价项。实际优惠资格按下单时的工艺组合核对。 |
-| [布局布线与贴装](references/layout-assembly.md) | 从原理图或网表核对封装、引脚及网络，处理固定接口和机械约束。通过 EDA CLI 查商城料号，校核同版 BOM、CPL 与 CAM，为贴片和通孔件配准装配预览。 |
+| [布局布线与贴装](references/layout-assembly.md) | 核对封装、引脚、网络和机械约束。通过 EDA CLI 查询并回填已确认的商城料号，从同版 BOM、CPL 和 CAM 生成订单文件、贴装预览及分工清单，按目标服务复核库存和贴装资格。 |
 | [电源时序、动态与热预算](references/dual-buck-simulation.md) | 按工程的拓扑、模型和限值，使用原生网表及生产铜形核验上电、切档、纹波、负载阶跃和热降额。 |
 | [接口与电源连接验收](references/circuit-intent.md) | 逐脚验证 Type-C 两个独立下拉、电池端子极性、充电电流设置和电源切换器件的方向，可用于其他项目指定的电路连接。 |
 | [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距，并解析接口壳脚的绝对坐标 G85 长槽。 |

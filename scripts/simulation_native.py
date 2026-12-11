@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import re
 import runpy
 import shutil
 import subprocess
@@ -155,6 +156,29 @@ def captured_target(evidence, selector):
     return selected
 
 
+def procurement_erc(findings, schematic):
+    """Separate supplier-attribute warnings from other native schematic findings."""
+    coded = {
+        part["props"].get("Designator")
+        for part in schematic["components"].values()
+        if re.fullmatch(r"C[0-9]+", str(part["props"].get("Supplier Part", "")))
+    }
+    warnings, other = [], []
+    for finding in findings:
+        affected = finding.get("primitives") or []
+        refs = [str(item.get("name", "")).split("($", 1)[0] for item in affected]
+        if (
+            finding.get("type") == "warn"
+            and finding.get("rule") == "ATTRMATCHCODE"
+            and refs
+            and all(ref in coded for ref in refs)
+        ):
+            warnings.append(finding)
+        else:
+            other.append(finding)
+    return warnings, other
+
+
 def acquire(
     cli_path, project, dest, nets=None, *, require_clean=True, target_board=None
 ):
@@ -254,8 +278,9 @@ if (doc.uuid !== pcbUuid || doc.parentProjectUuid !== project ||
             drc = invoke(options, "return await eda.pcb_Drc.checkDetailed()")
         finally:
             cli(cli_path, "session", "close", "--session", sid)
-    if require_clean and (erc or drc["state"] != "passed" or drc["totalCount"]):
-        raise ValueError(f"Native ERC/DRC failed: {len(erc)}/{drc['totalCount']}")
+    sourcing_erc, other_erc = procurement_erc(erc, sch)
+    if require_clean and (other_erc or drc["state"] != "passed" or drc["totalCount"]):
+        raise ValueError(f"Native ERC/DRC failed: {len(other_erc)}/{drc['totalCount']}")
     if not snapshot.get("cam"):
         raise ValueError("Native copper/IPC export unavailable")
     pcb = snapshot.pop("pcbNetlist")
@@ -294,6 +319,7 @@ if (doc.uuid !== pcbUuid || doc.parentProjectUuid !== project ||
             pcbSourceRenormalizedBeforeAcquisition=renormalized,
             nativePinComparison=pins,
             ercCount=len(erc),
+            procurementErcWarnings=sourcing_erc,
             drcCount=drc["totalCount"],
             sha256=hashes,
         ),
