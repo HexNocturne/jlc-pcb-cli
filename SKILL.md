@@ -46,7 +46,7 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 
 - **选型与 SMT**　按[布局布线与装配核验](references/layout-assembly.md)用内置 CLI 查询和回填已确认的 MPN、C 编号。替代料先核对引脚、工况降额及相关功能，确认后回填，重跑 DRC、生产 DFM，重新生成同版 BOM/CPL 和装配预览。
 - **布局布线**　按同一指南从原理图或外部网表核对端点、固定件和禁布区，再调用内置路由器。
-- **字符丝印**　按[字符丝印排版与验收](references/layout-assembly.md#字符丝印排版与验收)逐位号核对装配面的字符、极性、首脚和接口标记，用最终 Gerber 量测字高、笔画及避让，再检查实装后可读性。
+- **字符丝印**　按[字符丝印排版与验收](references/layout-assembly.md#字符丝印排版与验收)运行 [check-silkscreen.py](scripts/check-silkscreen.py)，用同版 Gerber 按位号检查漏标、重标、面别、实际字高、笔画和露铜净距，再核对首脚、极性和实装后可读性。
 - **接口与电源极性**　按[接口与电源连接验收](references/circuit-intent.md)把独立资料中的关键引脚、物料属性、应悬空脚和专用网络端点分别与原理图和 PCB 的原生导出比对。
 - **已有板修复**　先按[网络约束与生产核验](references/production-verification.md)读取网络类、差分对、等长组及原生规则绑定，再补上项目明示的限制。将受控网络及其处理原因和普通网络的修复建议一并展示。
 - **送厂前**　按同一指南逐脚比较原理图与 PCB，用最终 Gerber、Excellon 和 IPC-D-356A 复查实际铜连通、圆形贯通过孔的孔位、孔径和孔边距。有 FPC 时引入独立对接图纸。

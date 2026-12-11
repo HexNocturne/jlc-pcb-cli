@@ -26,6 +26,7 @@ def main():
             ["--out", str(folder / "via-drills")],
         ),
         ("layout-assembly", root / "layout/run.py", ["--out", str(folder / "layout")]),
+        ("silkscreen", root / "silkscreen/run.py", ["--out", str(folder / "silkscreen")]),
         ("integrity", root / "integrity/run.py", ["--out", str(folder / "integrity")]),
         (
             "plane-power",
@@ -109,6 +110,7 @@ def main():
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 cwd=folder,
+                check=False,
             )
         results[name] = {"exitCode": result.returncode, "log": name + ".log"}
         print(f"{name}  {result.returncode}", flush=True)

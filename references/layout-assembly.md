@@ -77,6 +77,21 @@ python3 regressions/layout/run.py --cli "$eda_cli" --out work/layout-regression
 4. 优先通过内置 CLI 更新封装绑定的 `Designator` 属性。保存后冷启动核对文字内容、面别、坐标和角度。若重新打开后封装属性坐标复位，可隐藏该属性的显示并写入独立丝印文字，记录位号、器件位置和文字位置。移动或更换封装时用清单复查对应标记。对丝印层折线引线也核对导出后的实际笔画及净距。
 5. 用同版丝印、阻焊、铜层和板框核对实际印刷范围，定位断字、贴近阻焊开窗和越界字符。再在实装顶视和底视图检查装配体是否遮住字符。交付位号覆盖数、未覆盖项和生产预览。
 
+### 用内置 CLI 自动检查位号
+
+激活目标 PCB，安装与生产 DFM 相同的 `scripts/dfm-requirements.txt`，用下列命令导出并核验。
+
+~~~sh
+python3 scripts/check-silkscreen.py --cli "$eda_cli" --session "$session_id" \
+  --out work/silkscreen-001
+~~~
+
+默认核验此次导出的 Gerber。用 `--gerber /path/to/gerber.zip` 核验最终交付归档，脚本对照原生板框、外层铜及阻焊确认坐标及面别。按实际订单用 `--profile high-precision` 或 `--profile hollow` 切换下限。DNP 或裸铜测试点等确实无需位号时，可重复传入 `--exclude-ref`，报告保留排除清单。
+
+脚本在隔离的临时 PCB 原生渲染文字样张，按位号关联顶底丝印的封装属性和同名独立文本，检查最终绘制的字形。报告保留元件和标记坐标、字形边界、问题点、最近露铜点和原始 Gerber SHA-256。直线和圆弧笔画使用实际绘制光圈，填充轮廓使用逐连通笔画的滚圆宽度估计并注明方法。坐标使用 Gerber 毫米原点。遇到反白、无法重建或无法匹配的字形，报告未核验项。矢量轮廓被替换且无法归属的新增图形以位置报告，接口文字、首脚、极性、图形化字标和实装遮挡仍用实装图核对。
+
+`silkscreen.json` 按位号列出测量值及问题。退出码 0 表示通过，1 表示有待处理项，2 表示采集或输入不完整。运行 `python3 regressions/silkscreen/run.py --cli "$eda_cli" --out work/silkscreen-regression` 可用随技能维护的发布版工程和生产归档做原生回归。
+
 ## SMT 贴装与预览
 
 交付贴片工程或 SMT BOM/CPL 时，同批交付实装顶视图、斜视图、底视图和逐位号模型来源清单。单面装配也交付底视图，用于检查底层丝印、露铜、孔槽、通孔件及混合安装件的引脚和壳脚。交付说明应直接链接三种预览及模型清单。
