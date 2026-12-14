@@ -1,0 +1,252 @@
+{
+  "targetBoard": {"pcbUuid": "9c28dc261c8d4d39"},
+  "routes": {
+    "layers": 6,
+    "nets": {
+      "TX_N": {"pins": ["U2.20", "J1.2", "R15.1"], "maxMm": 20, "maxVias": 0, "layers": [1]},
+      "TX_P": {"pins": ["U2.21", "J1.1", "R16.1"], "maxMm": 20, "maxVias": 0, "layers": [1]},
+      "RX_N": {"pins": ["U2.22", "J1.6", "R17.1"], "maxMm": 20, "maxVias": 0, "layers": [1]},
+      "RX_P": {"pins": ["U2.23", "J1.3", "R18.1"], "maxMm": 20, "maxVias": 0, "layers": [1]},
+      "TXD0": {"pins": ["U1.73", "U2.17"], "maxMm": 40, "maxVias": 2, "layers": [1, 2]},
+      "TXD1": {"pins": ["U1.74", "U2.18"], "maxMm": 40, "maxVias": 2, "layers": [1, 2]},
+      "TXEN": {"pins": ["U1.70", "U2.16"], "maxMm": 40, "maxVias": 2, "layers": [1, 2]},
+      "RXD0": {"pins": ["U1.44", "U2.8", "R9.1"], "maxMm": 35, "maxVias": 2, "layers": [1, 2]},
+      "RXD1": {"pins": ["U1.45", "U2.7", "R8.1"], "maxMm": 35, "maxVias": 2, "layers": [1, 2]},
+      "CRS_DV": {"pins": ["U1.43", "U2.11", "R10.1"], "maxMm": 35, "maxVias": 2, "layers": [1, 2]},
+      "REF_P": {"pins": ["U2.5", "R14.2"], "maxMm": 18, "maxVias": 2, "layers": [1, 2]},
+      "REF_M": {"pins": ["U1.35", "R13.2"], "maxMm": 18, "maxVias": 2, "layers": [1, 2]},
+      "XO": {"pins": ["Y1.3", "R13.1", "R14.1"], "maxMm": 6, "maxVias": 0, "layers": [1]},
+      "MDC": {"pins": ["U1.27", "U2.13"], "maxMm": 40, "maxVias": 2, "layers": [1, 2]},
+      "MDIO": {"pins": ["U1.36", "U2.12", "R11.1"], "maxMm": 40, "maxVias": 2, "layers": [1, 2]},
+      "ADC_IN": {"pins": ["U1.26", "C23.1", "R1.2"], "maxMm": 15, "maxVias": 0, "layers": [1]},
+      "WIPER": {"pins": ["RV1.2", "R1.1"], "maxMm": 15, "maxVias": 0, "layers": [1]}
+    },
+    "groups": [
+      {"name": "MDI_TX", "nets": ["TX_N", "TX_P"], "maxSpreadMm": 0.5},
+      {"name": "MDI_RX", "nets": ["RX_N", "RX_P"], "maxSpreadMm": 0.5},
+      {"name": "RMII_TX", "nets": ["TXD0", "TXD1", "TXEN"], "maxSpreadMm": 10},
+      {"name": "RMII_RX", "nets": ["RXD0", "RXD1", "CRS_DV"], "maxSpreadMm": 10},
+      {"name": "REF", "nets": ["REF_P", "REF_M"], "maxSpreadMm": 4}
+    ]
+  },
+  "parts": {
+    "C23": {
+      "mpn": "CC0603KRX7R9BB104",
+      "value": "100n",
+      "pins": {"1": "ADC_IN", "2": "GND"},
+      "model": {"capNF": 100}
+    },
+    "J1": {
+      "mpn": "HR911105A",
+      "value": "HR911105A",
+      "pins": {"1": "TX_P", "2": "TX_N", "3": "RX_P", "6": "RX_N"}
+    },
+    "R1": {
+      "mpn": "0603WAF1001T5E",
+      "value": "1k",
+      "pins": {"1": "WIPER", "2": "ADC_IN"},
+      "model": {"seriesOhms": 1000}
+    },
+    "R10": {"mpn": "0603WAF4701T5E", "value": "4k7", "pins": {"1": "CRS_DV"}},
+    "R11": {"mpn": "0603WAF1501T5E", "value": "1k5", "pins": {"1": "MDIO"}},
+    "R13": {"mpn": "0603WAF220JT5E", "value": "22R", "pins": {"1": "XO", "2": "REF_M"}},
+    "R14": {"mpn": "0603WAF220JT5E", "value": "22R", "pins": {"1": "XO", "2": "REF_P"}},
+    "R15": {"mpn": "0603WAF499JT5E", "value": "49R9", "pins": {"1": "TX_N"}},
+    "R16": {"mpn": "0603WAF499JT5E", "value": "49R9", "pins": {"1": "TX_P"}},
+    "R17": {"mpn": "0603WAF499JT5E", "value": "49R9", "pins": {"1": "RX_N"}},
+    "R18": {"mpn": "0603WAF499JT5E", "value": "49R9", "pins": {"1": "RX_P"}},
+    "R8": {"mpn": "0603WAF4701T5E", "value": "4k7", "pins": {"1": "RXD1"}},
+    "R9": {"mpn": "0603WAF4701T5E", "value": "4k7", "pins": {"1": "RXD0"}},
+    "RV1": {
+      "mpn": "3296W-1-103",
+      "value": "10k 3296W",
+      "pins": {"1": "GND", "2": "WIPER", "3": "VDDA"},
+      "model": {"potOhms": 10000}
+    },
+    "U1": {
+      "mpn": "STM32H743ZIT6",
+      "value": "STM32H743ZIT6",
+      "pins": {
+        "26": "ADC_IN",
+        "27": "MDC",
+        "31": "GND",
+        "32": "VDDA",
+        "35": "REF_M",
+        "36": "MDIO",
+        "43": "CRS_DV",
+        "44": "RXD0",
+        "45": "RXD1",
+        "70": "TXEN",
+        "73": "TXD0",
+        "74": "TXD1"
+      }
+    },
+    "U2": {
+      "mpn": "LAN8742A-CZ-TR",
+      "value": "LAN8742A-CZ-TR",
+      "pins": {
+        "5": "REF_P",
+        "7": "RXD1",
+        "8": "RXD0",
+        "11": "CRS_DV",
+        "12": "MDIO",
+        "13": "MDC",
+        "16": "TXEN",
+        "17": "TXD0",
+        "18": "TXD1",
+        "20": "TX_N",
+        "21": "TX_P",
+        "22": "RX_N",
+        "23": "RX_P",
+        "25": "GND"
+      }
+    },
+    "Y1": {"mpn": "HSO321S 50MHZ 3.3V 50PPM -40~+85℃", "value": "50 MHz", "pins": {"3": "XO"}}
+  },
+  "timing": {
+    "model": "common-clock",
+    "frequencyMHz": 50,
+    "oscillatorPpm": 50,
+    "psPerMm": [5.5, 7.0],
+    "viaPs": [9, 14],
+    "uncertaintyNs": 0.5,
+    "clocks": {
+      "REF_M": [["XO", "Y1.3", "R13.1"], ["REF_M", "R13.2", "U1.35"]],
+      "REF_P": [["XO", "Y1.3", "R14.1"], ["REF_P", "R14.2", "U2.5"]]
+    },
+    "paths": {
+      "TXD0": {
+        "pins": ["U1.73", "U2.17"],
+        "launchClock": "REF_M",
+        "captureClock": "REF_P",
+        "launch": "tx",
+        "capture": "phyIn"
+      },
+      "TXD1": {
+        "pins": ["U1.74", "U2.18"],
+        "launchClock": "REF_M",
+        "captureClock": "REF_P",
+        "launch": "tx",
+        "capture": "phyIn"
+      },
+      "TXEN": {
+        "pins": ["U1.70", "U2.16"],
+        "launchClock": "REF_M",
+        "captureClock": "REF_P",
+        "launch": "enable",
+        "capture": "phyIn"
+      },
+      "RXD0": {
+        "pins": ["U2.8", "U1.44"],
+        "launchClock": "REF_P",
+        "captureClock": "REF_M",
+        "launch": "phyOut",
+        "capture": "rx"
+      },
+      "RXD1": {
+        "pins": ["U2.7", "U1.45"],
+        "launchClock": "REF_P",
+        "captureClock": "REF_M",
+        "launch": "phyOut",
+        "capture": "rx"
+      },
+      "CRS_DV": {
+        "pins": ["U2.11", "U1.43"],
+        "launchClock": "REF_P",
+        "captureClock": "REF_M",
+        "launch": "phyOut",
+        "capture": "crs"
+      }
+    },
+    "scenarios": {
+      "V": {
+        "required": true,
+        "launchNs": {"tx": [8, 11], "enable": [7, 9.5], "phyOut": [3, 15]},
+        "setupHoldNs": {"rx": [2, 2], "crs": [1.5, 1.5], "phyIn": [4, 1.5]}
+      },
+      "Y": {
+        "required": false,
+        "launchNs": {"tx": [7, 11.5], "enable": [4, 7], "phyOut": [3, 15]},
+        "setupHoldNs": {"rx": [2, 3], "crs": [2.5, 2], "phyIn": [4, 1.5]}
+      }
+    },
+    "limits": {"minSetupNs": 0, "minHoldNs": 0},
+    "assumptions": [
+      "ST DS12110 Rev 11 tables 105 and 204, LAN8742A table 5-13. REF_CLK In.",
+      "Confirm silicon V, REV_ID 0x2003 before release. Y is diagnostic. PHY load assumption 10-25 pF. CRS_DV synchronous portion only."
+    ]
+  },
+  "differential": {
+    "model": "surface-pair",
+    "pairs": {"TX": ["TX_P", "TX_N"], "RX": ["RX_P", "RX_N"]},
+    "layer": 1,
+    "referenceLayer": 15,
+    "referenceNet": "GND",
+    "mesh": [14, 26],
+    "minimumRelativeMargin": 0.01,
+    "meshMultiplier": 2,
+    "corners": {
+      "nominal": {"required": true, "widthDeltaMm": 0, "heightDeltaMm": 0, "dkDelta": 0},
+      "tight": {"required": true, "widthDeltaMm": 0.005, "heightDeltaMm": -0.005, "dkDelta": 0.1},
+      "loose": {"required": true, "widthDeltaMm": -0.005, "heightDeltaMm": 0.005, "dkDelta": -0.1},
+      "stressLow": {"required": false, "widthDeltaMm": 0.01, "heightDeltaMm": -0.0125, "dkDelta": 0.2},
+      "stressHigh": {"required": false, "widthDeltaMm": -0.01, "heightDeltaMm": 0.0125, "dkDelta": -0.2}
+    },
+    "limits": {"minOhm": 90, "maxOhm": 110},
+    "assumptions": ["Confirm order stackup and 100 ohm +/-10% with manufacturer. Stress corners are exploratory."]
+  },
+  "returns": {
+    "model": "parallel-vias",
+    "nets": ["TXD0", "TXD1", "TXEN", "RXD0", "RXD1", "CRS_DV", "REF_P", "REF_M"],
+    "referenceNet": "GND",
+    "referenceLayers": [15, 18],
+    "signalRadiusMm": 0.58,
+    "returnRadiusMm": 0.18,
+    "portOhms": 50,
+    "capPf": [0.3, 0.8],
+    "frequencyMHz": [50, 350, 1000],
+    "edgeNs": 1,
+    "currentMA": 20,
+    "limits": {"maxDistanceMm": 1.6, "maxGapMm": 0},
+    "assumptions": [
+      "Peak current and rise time are test conditions. Both references must connect through plated stitching."
+    ]
+  },
+  "adc": {
+    "clockMHz": 16,
+    "sampleCycles": 810.5,
+    "conversionCycles": 8.5,
+    "samples": 50,
+    "rate": 1000,
+    "vref": 3.3,
+    "refTolerance": 0.01,
+    "sampleCapPf": 4,
+    "temperatureC": 25,
+    "switchOhms": 2000,
+    "snrDB": 77,
+    "leakNA": 100,
+    "model": "ratiometric-divider",
+    "bits": 16,
+    "input": "U1.26",
+    "reference": "U1.32",
+    "ground": "U1.31",
+    "divider": ["RV1.1", "RV1.2", "RV1.3"],
+    "series": ["R1.1", "R1.2"],
+    "shunt": ["C23.1", "C23.2"],
+    "wipers": [0, 0.25, 0.5, 0.75, 1],
+    "corners": {
+      "typ": {"potFactor": 1, "seriesFactor": 1, "capFactor": 1, "contactOhms": 0},
+      "fast": {"potFactor": 0.9, "seriesFactor": 0.99, "capFactor": 0.7, "contactOhms": 0},
+      "slow": {"potFactor": 1.1, "seriesFactor": 1.01, "capFactor": 1.1, "contactOhms": 100},
+      "weak": {"potFactor": 1.1, "seriesFactor": 1.01, "capFactor": 0.7, "contactOhms": 100}
+    },
+    "refSweepHz": [0, 50, 100, 997, 1000, 1003],
+    "refPeakMv": 1,
+    "typicalErrorLsb": 20,
+    "limits": {"maxSourceOhms": 170, "maxRecurringLsb": 0.5},
+    "assumptions": [
+      "ST DS12110 Rev 11 tables 174-176. 16-bit source limit at 125 C. Noise proxy at 25 C.",
+      "Nominal firmware clock and aperture, assumed contact resistance, leakage and capacitance after DC bias. Recurring error allowance 0.5 LSB."
+    ]
+  }
+}

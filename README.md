@@ -36,6 +36,7 @@ session_id='替换为目标会话 ID'
 | [接口与电源连接验收](references/circuit-intent.md) | 逐脚验证 Type-C 两个独立下拉、电池端子极性、充电电流设置和电源切换器件的方向，可用于其他项目指定的电路连接。 |
 | [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距，并解析接口壳脚的绝对坐标 G85 长槽。 |
 | [接口布线分组检查](references/si-pi.md#接口布线分组检查) | 从指定 PCB 读取实线和焊盘，逐网检查引脚、换层孔、允许层、铜长及组内差值。 |
+| [RMII、差分阻抗、换层回流与 ADC](references/interface-analysis.md) | 按工程配置绑定型号、引脚与判据，逐网检查时序、阻抗工艺角、地孔回流及采样残差，保留非必检情景的超限。 |
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |
 | [铺铜压降分析](references/plane-power.md)与[瓶颈修复](references/plane-repair.md) | 给定源电压、供电和地端口及各负载电流，联合计算铜面与孔壁压降。先在副本试算加宽铜颈、调整热焊辐条或增加并联孔的收益；确认具体方案后才改板，重跑 DRC 并对比负载端电压。 |
 | [开关电源布局](references/buck-layout.md) | 按工程映射核验换流回路、开关节点、电感端子轴角、地平面和热孔阵列。 |
@@ -52,11 +53,12 @@ session_id='替换为目标会话 ID'
 
 ## 运行回归
 
-从仓库根目录执行。完整套件需要可用的 EDA 内置 CLI、Python 数值与 CAM 依赖，以及 ngspice 可执行文件或共享库。下例使用 Python 3.11，在新建的输出目录中保留各组日志和 JSON 结果。
+从仓库根目录执行。完整套件需要可用的 EDA 内置 CLI、Python 数值与 CAM 依赖，以及 ngspice 可执行文件或共享库。[接口回归](references/interface-analysis.md#回归)另需本地测试板仓库，保留 Rev A 和 Rev B 的 Git 历史。下例使用 Python 3.11，在新建的输出目录中保留各组日志和 JSON 结果。
 
 ```sh
 python3.11 -m venv .venv
 .venv/bin/python -m pip install -r scripts/plane-requirements.txt
+export JLC_INTERFACE_REPO="/path/to/stm32h7-eth-daq"
 .venv/bin/python regressions/run-all.py --cli "$eda_cli" --out work/acceptance-001
 ```
 

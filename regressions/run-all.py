@@ -108,6 +108,13 @@ def main():
             ("power-model", root / "integrity/power-tests.py", []),
         ]
     )
+    checks.append(
+        (
+            "interface-analysis",
+            root / "interface-analysis/run.py",
+            ["--out", str(folder / "interface-analysis")],
+        )
+    )
     results = {}
     for name, script, extra in checks:
         with (folder / (name + ".log")).open("w", encoding="utf-8") as log:
