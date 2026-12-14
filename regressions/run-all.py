@@ -98,6 +98,7 @@ def main():
         [
             ("buck-layout-model", root / "buck-layout/model.py", []),
             ("slot-model", root / "production/slot-model.py", []),
+            ("route-groups-model", root / "route-groups.py", []),
             ("circuit-intent-model", root / "circuit-intent-model.py", []),
             ("smt-stock-model", root / "smt-stock-model.py", []),
             ("impedance-model", root / "impedance-model.py", []),

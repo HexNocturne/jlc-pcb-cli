@@ -1,0 +1,4 @@
+interface:
+  display_name: "嘉立创 EDA PCB 设计与验证"
+  short_description: "通过内置 CLI 绘制和核验多层板，检查接口、供电、生产与装配文件"
+  default_prompt: "用 $jlc-pcb-cli 核对当前 PCB 的网表、关键网络布线、生产文件和装配清单，按位置列出待复核项。"

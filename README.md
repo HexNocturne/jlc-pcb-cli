@@ -35,6 +35,7 @@ session_id='替换为目标会话 ID'
 | [电源时序、动态与热预算](references/dual-buck-simulation.md) | 按工程的拓扑、模型和限值，使用原生网表及生产铜形核验上电、切档、纹波、负载阶跃和热降额。 |
 | [接口与电源连接验收](references/circuit-intent.md) | 逐脚验证 Type-C 两个独立下拉、电池端子极性、充电电流设置和电源切换器件的方向，可用于其他项目指定的电路连接。 |
 | [按网络修复与生产 DFM](references/production-verification.md) | 将普通细线和受控网络分别处理。结合 Gerber、Excellon、IPC-D-356A 和对接图纸检查开短路、断铜及 FPC 镜像，逐孔核对圆形过孔的钻径、位置、镀孔属性与孔边距，并解析接口壳脚的绝对坐标 G85 长槽。 |
+| [接口布线分组检查](references/si-pi.md#接口布线分组检查) | 从指定 PCB 读取实线和焊盘，逐网检查引脚、换层孔、允许层、铜长及组内差值。 |
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |
 | [铺铜压降分析](references/plane-power.md)与[瓶颈修复](references/plane-repair.md) | 给定源电压、供电和地端口及各负载电流，联合计算铜面与孔壁压降。先在副本试算加宽铜颈、调整热焊辐条或增加并联孔的收益；确认具体方案后才改板，重跑 DRC 并对比负载端电压。 |
 | [开关电源布局](references/buck-layout.md) | 按工程映射核验换流回路、开关节点、电感端子轴角、地平面和热孔阵列。 |
