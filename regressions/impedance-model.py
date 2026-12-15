@@ -138,6 +138,21 @@ class Geometry(unittest.TestCase):
         self.assertEqual(r["geometryChanges"][0]["at"], [5.0, 0.0])
         self.assertEqual(r["sections"][-1]["ids"], ["n0"])
 
+    def test_pair_width_readback_rounding(self):
+        partner = self.board["lines"][1]
+        partner["widthMm"] = 0.29999946
+        result = self.report()
+        self.assertEqual(result["status"], "passed")
+        section = result["sections"][0]
+        self.assertEqual(section["widthMm"], 0.3)
+        self.assertEqual(section["pairWidthMm"], partner["widthMm"])
+        self.assertAlmostEqual(section["symmetricModelWidthMm"], 0.29999973)
+        partner["widthMm"] = 0.299998
+        self.assertEqual(self.report()["status"], "incomplete")
+        partner["widthMm"] = 0.30000054
+        partner["a"][1] = partner["b"][1] = 0.3
+        self.assertEqual(self.report()["status"], "issues")
+
     def test_extra_negative_tail(self):
         self.board["lines"][2]["a"] = [13, 0.55]
         r = self.report()

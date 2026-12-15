@@ -1,6 +1,6 @@
 ---
 name: jlc-pcb-cli
-description: 使用嘉立创 EDA 专业版内置 CLI 设计、修改和核验 2/4/6 层 PCB。适用于原理图与布线、RMII 时序预算、差分阻抗与换层回流仿真、ADC 噪声及采样精度分析、同步总线约束、免费打样 DRC、按网络修复、Gerber 与 IPC 生产 DFM、FPC 方向、商城选型、SMT BOM/CPL、装配预览和丝印检查。支持四层与六层板的受控阻抗、供电与回流压降分析，以及电源时序、负载阶跃、热预算和充电切换仿真。
+description: 使用嘉立创 EDA 专业版内置 CLI 设计、修改和核验 2/4/6 层 PCB。适用于原理图与布线、RMII 时序预算、RGMII 布线、USB-C 正反插通道对比、差分阻抗与换层回流仿真、ADC 噪声及采样精度分析、同步总线约束、免费打样 DRC、按网络修复、Gerber 与 IPC 生产 DFM、FPC 方向、商城选型、SMT BOM/CPL、3D 预览、归档一致性和丝印检查。支持四层与六层板的受控阻抗、供电与回流压降分析，以及电源时序、负载阶跃、热预算和充电切换仿真。
 ---
 
 # 用嘉立创 EDA CLI 绘制 PCB
@@ -60,4 +60,6 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 - **功能指标**　按[电路仿真与验收](references/simulation.md)把实际器件引脚、端口、工作模型和判据写入工程 JSON。用 [simulate-project.py](scripts/simulate-project.py) 按 `targetBoard` 读取目标 PCB 关联的原生跨页网表及同版生产铜形，运行时序、阶跃、热预算与充电切换的工作点或瞬态分析，再报告数值、引擎及适用边界。
 - **开关电源与多轨供电**　按[功率回路与热孔验收](references/buck-layout.md)从工程绑定功率引脚、开关节点、铜路径及盘中孔。按[电源时序、动态与热预算](references/dual-buck-simulation.md)定义上电、切换、纹波、负载阶跃和热降额工况，改板前后按同一判据复验。
 - **带载充电和供电切换**　按[充电和电源切换](references/charge-switch.md)定位检测及功率支路，分别检查终止、再充电、切换压降和反向电流。
+- **高速接口迭代**　按[高速接口迭代和交付复核](references/channel-release.md)冻结面板与装配基准，分方向核对 RGMII、MDI 和卡接口。对可切换路径用 [check-channel-matrix.py](scripts/check-channel-matrix.py) 比较插向、支路、激励端和边沿。用 [check-si-evidence.py](scripts/check-si-evidence.py) 对账原生报告与逐段补算，分列覆盖、偏差和实测状态。
+- **3D 与归档**　按[三维预览和归档](references/channel-release.md#三维预览和归档)复查板面闪烁、翻面和装配方向。用 [check-release.py](scripts/check-release.py) 核对清单、工作目录和离线模型。仅改预览时对照旧包限制变动文件，保留本地工程修改。
 - **维护技能**　修改规则、修复或生成脚本后，按生产核验指南执行[整组 CLI 回归](regressions/run-all.py)。保留各组日志、注入故障的预期结果及覆盖范围。

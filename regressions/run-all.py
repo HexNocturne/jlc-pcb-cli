@@ -115,6 +115,8 @@ def main():
             ["--out", str(folder / "interface-analysis")],
         )
     )
+    checks.append(("channel-matrix-model", root / "channel-matrix.py", []))
+    checks.append(("release-model", root / "release.py", []))
     results = {}
     for name, script, extra in checks:
         with (folder / (name + ".log")).open("w", encoding="utf-8") as log:

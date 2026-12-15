@@ -6,6 +6,9 @@ from functools import lru_cache
 # CODATA vacuum wave impedance. eps0 and light speed cancel in the ratio below.
 VACUUM_OHM = 376.730313668
 EPS = 1.0e-7
+# Equal nominal widths can round differently on native readback. Limit this
+# allowance to the symmetric solver, never to clearance or overlap tests.
+PAIR_WIDTH_ROUNDING_MM = 1.0e-6
 
 
 def positive(value, name):
@@ -348,8 +351,12 @@ def one_report(snapshot, rule):
                         reason="differential copper overlaps or touches",
                     )
                     return
-                if abs(row["pairWidthMm"] - width) > EPS:
+                difference = abs(row["pairWidthMm"] - width)
+                if difference > PAIR_WIDTH_ROUNDING_MM:
                     raise ValueError("unequal-width pair requires mixed-mode analysis")
+                if difference > EPS:
+                    width = (width + row["pairWidthMm"]) / 2
+                    row["symmetricModelWidthMm"] = width
             refs = [str(r) for r in rule["references"][layer]]
             t, above, below = stack_section(snapshot["stack"], layer, refs)
             row.update(
