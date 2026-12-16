@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -417,6 +418,16 @@ def verify_report(report, count, case, snapshot):
                 seen["continuous"] is (False if case == "plane-gap" else None)
                 and int(problem["layer"]) == 15
             ), problem
+            assert seen["missingReferenceAreaMm2"] > 0
+            assert seen["missingReferenceLengthMm"] > 0
+            assert (seen["missingCopperLengthMm"] > 0) == (case == "plane-gap")
+            assert (seen["missingCopperAreaMm2"] > 0) == (case == "plane-gap")
+            cuts = [row for row in cam["connectedGaps"] if row["signalNet"] == net]
+            assert {row["kind"] for row in cuts} == (
+                {"missingCopper", "missingReference"} if case == "plane-gap"
+                else {"missingReference"}
+            )
+            assert all(row["referenceLayer"] == 15 and row["lengthMm"] > 0 for row in cuts)
             x, y = seen["positionMm"]
             assert 199 * MIL <= x <= 801 * MIL and abs(y - line["start"][1]) < 0.4, (
                 line,
@@ -475,7 +486,31 @@ def run_cases(binary, sid, folder, count, snapshot):
     return results
 
 
+def verify_connected_gaps():
+    from shapely.geometry import LineString
+
+    merge = runpy.run_path(str(CHECK.with_name("integrity-reference.py")))["connected_gaps"]
+    a = ("a", LineString([(0, 0), (1, 0)]))
+    pieces = [
+        a,
+        ("overlap", LineString([(0.5, 0), (1, 0)])),
+        ("bend", LineString([(1, 0), (1, 1)])),
+        ("branch", LineString([(1, 0.5), (1.5, 0.5)])),
+        ("separate", LineString([(1, 1.001), (1, 2)])),
+    ]
+    key = (0, "P", "L1", "L2", "missingCopper")
+    groups = {key: pieces}
+    for index, other in enumerate((1, "N", "L3", "L4", "missingReference")):
+        groups[key[:index] + (other,) + key[index + 1:]] = [a]
+    gaps = merge(groups)
+    assert len(gaps) == 7
+    assert gaps[0]["ids"] == ["a", "bend", "branch", "overlap"]
+    assert gaps[0]["lengthMm"] == 2.5 and gaps[0]["boundsMm"] == [0, 0, 1.5, 1]
+    assert gaps[-1]["ids"] == ["separate"] and math.isclose(gaps[-1]["lengthMm"], 0.999)
+
+
 def main():
+    verify_connected_gaps()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--cli", default=os.environ.get("LCEDA_CLI"))
     ap.add_argument(

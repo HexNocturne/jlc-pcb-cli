@@ -39,7 +39,9 @@ session_id='替换为目标会话 ID'
 | [RMII、差分阻抗、换层回流与 ADC](references/interface-analysis.md) | 按工程配置绑定型号、引脚与判据，逐网检查时序、阻抗工艺角、地孔回流及采样残差，保留非必检情景的超限。 |
 | [四层与六层板 SI/PI](references/si-pi.md) | 从实际叠层、铜厚、走线和参考面检查受控阻抗及供电路径，按网络输出超限位置和模型假设。 |
 | [高速接口迭代](references/channel-release.md) | 核对面板、MDI、RGMII 和卡接口，逐工况核验切换路径与边沿，按原生截面和过孔追踪补算覆盖。 |
-| [三维预览和归档](references/channel-release.md#三维预览和归档) | 核对 ZIP、工作目录与内嵌 GLB，定位重复板面，检查预览修复是否误改生产文件。 |
+| [高速改版复核](references/si-history.md) | 比较基准、上一版与候选版，区分逐工况和峰值回退，跟踪原坐标超限点、新网格和细化后的判定变化。 |
+| [过孔与丝印](references/production-verification.md#丝印到过孔的净距) | 按顶底层最终图形量取丝印到孔盘和钻孔的净距，包含盖油孔。 |
+| [三维预览和归档](references/channel-release.md#三维预览和归档) | 核对 ZIP、工作目录、Git 暂存内容与内嵌 GLB，定位重复板面，检查预览修复是否误改生产文件。 |
 | [铺铜压降分析](references/plane-power.md)与[瓶颈修复](references/plane-repair.md) | 给定源电压、供电和地端口及各负载电流，联合计算铜面与孔壁压降。先在副本试算加宽铜颈、调整热焊辐条或增加并联孔的收益；确认具体方案后才改板，重跑 DRC 并对比负载端电压。 |
 | [开关电源布局](references/buck-layout.md) | 按工程映射核验换流回路、开关节点、电感端子轴角、地平面和热孔阵列。 |
 | [工程配置驱动的电路仿真](references/simulation.md) | 从同版原生网表和铜形绑定工程 JSON，使用 ngspice 检查电源时序、负载阶跃、热预算、带载充电和电源切换。 |
@@ -66,11 +68,15 @@ export JLC_INTERFACE_REPO="/path/to/stm32h7-eth-daq"
 
 回归覆盖普通细线与受控阻抗线、镜像 FPC、Gerber 断铜、四层和六层供回流修复，以及保存回执丢失后的撤销。工程仿真回归用同一入口验证两份原生工程和仅改配置的第三种拓扑，并覆盖限值超标和引脚漂移。三页双 PCB 回归另行校验跨页网络、目标板及铜文件归属。压降结果是给定工况下的静态计算值，报告同时保留最低电压门限和网格敏感度。
 
-离线运行新增检查的回归只需 Python 标准库。第一组覆盖通道矩阵和逐段补算，第二组覆盖预览模型与归档漂移。两组也在整组回归中执行。
+以下各组均已纳入完整回归，也可以独立离线运行。通道和切面检查只用 Python 标准库，归档检查还需要 Git，过孔丝印和[锡膏窗口检查](references/production-verification.md#复核定制锡膏窗口)使用上面的 CAM 环境。
 
 ~~~sh
 python3 regressions/channel-matrix.py
+python3 regressions/sweep-history.py
+python3 regressions/probe-history.py
 python3 regressions/release.py
+.venv/bin/python regressions/via-silk.py
+.venv/bin/python regressions/paste-windows.py
 ~~~
 
 许可证见 [MIT License](LICENSE)。

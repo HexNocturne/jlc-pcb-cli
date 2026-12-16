@@ -1,6 +1,6 @@
 ---
 name: jlc-pcb-cli
-description: 使用嘉立创 EDA 专业版内置 CLI 设计、修改和核验 2/4/6 层 PCB。适用于原理图与布线、RMII 时序预算、RGMII 布线、USB-C 正反插通道对比、差分阻抗与换层回流仿真、ADC 噪声及采样精度分析、同步总线约束、免费打样 DRC、按网络修复、Gerber 与 IPC 生产 DFM、FPC 方向、商城选型、SMT BOM/CPL、3D 预览、归档一致性和丝印检查。支持四层与六层板的受控阻抗、供电与回流压降分析，以及电源时序、负载阶跃、热预算和充电切换仿真。
+description: 使用嘉立创 EDA 专业版内置 CLI 设计、修改和核验 2/4/6 层 PCB。适用于原理图与布线、RMII 时序预算、RGMII 布线、USB-C 正反插与通孔反射、TDR 跨版对比、切面回算、差分阻抗与换层回流仿真、ADC 噪声及采样精度分析、同步总线约束、免费打样 DRC、按网络修复、Gerber 与 IPC 生产 DFM、FPC 方向、商城选型、SMT BOM/CPL、3D 预览、归档一致性和丝印检查。支持四层与六层板的受控阻抗、供电与回流压降分析，以及电源时序、负载阶跃、热预算和充电切换仿真。
 ---
 
 # 用嘉立创 EDA CLI 绘制 PCB
@@ -47,6 +47,8 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 - **选型与 SMT**　按[器件标准化与发布选型对账](references/layout-assembly.md#器件标准化与发布选型对账)用内置 CLI 对照商城、原理图、PCB 和原生 BOM 按位号核验。替代料先核对引脚、工况降额及相关功能，确认后回填，重跑 DRC、生产 DFM，重新生成同版 BOM/CPL 和装配预览。
 - **布局布线**　按同一指南从原理图或外部网表核对端点、固定件和禁布区，再调用内置路由器。
 - **字符丝印**　按[字符丝印排版与验收](references/layout-assembly.md#字符丝印排版与验收)运行 [check-silkscreen.py](scripts/check-silkscreen.py)，用同版 Gerber 按位号检查漏标、重标、面别、实际字高、笔画和露铜净距，再核对首脚、极性和实装后可读性。
+- **定制锡膏窗口**　按[窗口复核说明](references/production-verification.md#复核定制锡膏窗口)用 [check-paste-windows.py](scripts/check-paste-windows.py) 对照原生包、送厂包和目标开口表，查叠加的全盘开口和窗口之外的变化。
+- **丝印与过孔**　要求避开过孔时，在 [production-dfm.py](scripts/production-dfm.py) 传入 `--via-silk-mm` 和项目净距，按[成品丝印和孔盘](references/production-verification.md#丝印到过孔的净距)逐面检查，包含盖油孔。
 - **字符丝印修复**　用 [repair-silkscreen.py](scripts/repair-silkscreen.py) 生成逐位号方案和修改前后预览。取得用户对该版方案的确认后，才在工程副本通过内置 CLI 写入，并冷启动复查丝印、DRC 与生产 DFM。[确认后修复字符丝印](references/layout-assembly.md#确认后修复字符丝印)
 - **实装遮挡与方向**　用 [assembly-silkscreen.py](scripts/assembly-silkscreen.py) 将原生封装、CPL 和最终 Gerber 与工程的实体投影及方向标记规则对照。检查顶底面，展示按位号的预览并取得确认后，再修改工程副本。[实装丝印核验](references/assembly-silkscreen.md)
 - **接口与电源极性**　按[接口与电源连接验收](references/circuit-intent.md)把独立资料中的关键引脚、物料属性、应悬空脚和专用网络端点分别与原理图和 PCB 的原生导出比对。
@@ -61,5 +63,6 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 - **开关电源与多轨供电**　按[功率回路与热孔验收](references/buck-layout.md)从工程绑定功率引脚、开关节点、铜路径及盘中孔。按[电源时序、动态与热预算](references/dual-buck-simulation.md)定义上电、切换、纹波、负载阶跃和热降额工况，改板前后按同一判据复验。
 - **带载充电和供电切换**　按[充电和电源切换](references/charge-switch.md)定位检测及功率支路，分别检查终止、再充电、切换压降和反向电流。
 - **高速接口迭代**　按[高速接口迭代和交付复核](references/channel-release.md)冻结面板与装配基准，分方向核对 RGMII、MDI 和卡接口。对可切换路径用 [check-channel-matrix.py](scripts/check-channel-matrix.py) 比较插向、支路、激励端和边沿。用 [check-si-evidence.py](scripts/check-si-evidence.py) 对账原生报告与逐段补算，分列覆盖、偏差和实测状态。
-- **3D 与归档**　按[三维预览和归档](references/channel-release.md#三维预览和归档)复查板面闪烁、翻面和装配方向。用 [check-release.py](scripts/check-release.py) 核对清单、工作目录和离线模型。仅改预览时对照旧包限制变动文件，保留本地工程修改。
+- **高速改版复核**　按[三版对比和切面回算](references/si-history.md)用 [check-sweep-history.py](scripts/check-sweep-history.py) 分列相对基准、相对上一版的逐工况与峰值变化。用 [check-probe-history.py](scripts/check-probe-history.py) 分开核对旧点、新网格与加密结果，结合[参考面连续缺口](references/si-pi.md#看结果与定位)定位风险。
+- **3D 与归档**　按[三维预览和归档](references/channel-release.md#三维预览和归档)复查板面闪烁、翻面和装配方向。用 [check-release.py](scripts/check-release.py) 核对清单、工作目录和离线模型。按根目录发布时加 `--flat`，提交前用 `--git-index` 核对暂存内容。仅改预览时对照旧包限制变动文件，保留本地工程修改。
 - **维护技能**　修改规则、修复或生成脚本后，按生产核验指南执行[整组 CLI 回归](regressions/run-all.py)。保留各组日志、注入故障的预期结果及覆盖范围。

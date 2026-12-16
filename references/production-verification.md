@@ -60,6 +60,35 @@ python3 -m venv .venv
 
 没有独立 Via 子文件时，使用 IPC 的 VIA 标记识别圆孔；仅在总钻孔文件出现、又没有 IPC VIA 标识的孔，无法判断是器件孔还是过孔。本规则覆盖圆形机械贯通过孔。槽孔、盲埋孔、半孔、孔环宽度及成品孔径公差须按对应工艺核验。压降分析遇到目标网络的孔身份或钻径冲突时会标记结果不完整。
 
+## 复核定制锡膏窗口
+
+封装使用定制锡膏图形时，导出的自动焊盘开口可能与手绘窗口叠加。检查最终成像，不能只数闪绘或只看封装预览。单独保留原生包。若修正了锡膏层，记录修正原因、板面、钢网厚度与窗口依据，避免制网时二次缩窗。
+
+[check-paste-windows.py](../scripts/check-paste-windows.py) 只读比较同一版的两个 Gerber ZIP，每次允许一个锡膏层变化。适用于轴对齐、互不重叠的矩形焊盘，每盘一个内含矩形窗口。按原厂图纸和独立焊盘表生成 UTF-8 CSV，单位 mm。xMm 和 yMm 是与 Gerber 对齐的焊盘中心，dxMm 和 dyMm 是窗口相对焊盘的有符号偏移。底面也用同一板坐标。示例为单个焊盘。
+
+~~~csv
+id,xMm,yMm,padWidthMm,padHeightMm,dxMm,dyMm,widthMm,heightMm
+X.1,2,3,1,2,0,0.2,0.8,1.6
+~~~
+
+~~~sh
+.venv/bin/python scripts/check-paste-windows.py native.zip final.zip windows.csv --side top --expect 1
+~~~
+
+- 选 top 检查 GTP，选 bottom 检查 GBP。按图纸独立指定预期总数。可用相同 ZIP 作两次输入，预查原生成像。nativeFullPads 表示原图完全覆盖焊盘的数量，不据此直接判定重复闪绘。
+- 报告列出输入和目标层哈希、变化成员及每个异常窗口的缺失和多余面积。按极性合成后比较目标窗口、焊盘以外区域、其余全部成员的解压字节。几何面积仅容许 1e-9 mm² 浮点误差。通过退出 0，有偏差退出 1，输入或解析无效退出 2。
+- 不写入工程或生产文件。分窗、异形开口、多层同时修改及首焊子集钢网应单独核对。重新铺铜或导出后复做此项，并在最终生产包上重跑 DFM。
+
+## 丝印到过孔的净距
+
+项目要求丝印避开过孔时，给 [production-dfm.py](../scripts/production-dfm.py) 增加 `--via-silk-mm 0` 检查接触和覆盖，或传入项目要求的非负净距，单位 mm。省略时维持原有检查。此规则同时覆盖盖油孔，与露铜检查分开。
+
+按已核验的 IPC VIA 与贯通钻孔，在同面铜层找唯一匹配的圆盘闪绘，孔心与盘心距离、IPC 盘径与闪绘直径差分别允许 0.003 mm 导出误差。按正负极性合成 GTO、GBO 图形，从盘心和孔心分别量到最近墨迹再扣各自半径。保留板坐标，底面不再次镜像。
+
+- 按 `coverage.viaSilk.sides` 下的 .gto、.gbo 分别核对 checked、landContacts、drillContacts、belowGap 和 minLandGapMm。穿过孔口的墨迹也会覆盖孔盘，两个接触数不可相加。measurements 给出盘心、孔心、最近盘侧墨迹点以及两种净距。
+- SILK_ON_VIA 表示覆盖或接触孔盘，SILK_VIA_GAP 表示未接触但净距不足。VIA_SILK_PAD_UNVERIFIED 表示没有可靠的圆盘匹配。复核异形盘、区域绘制的孔盘和导出差异，不能用钻径替代盘径。
+- 缺丝印层会记录检查限制，存在但确实空白的图层标记 emptyArtwork。靠近曲线离散误差边界时查看 limitations。缺层、无法识别或未核验全部预期孔时不能只报零接触。
+
 ## 维护用例
 
 在技能根目录运行全部验收，需要本机嘉立创专业版、上述 CAM 环境、scripts/plane-requirements.txt 中的数值依赖（包含阻抗和 CAM 依赖）和 ngspice 可执行程序或共享库。输出目录须为新目录。运行器依次创建工程副本，每一组有独立日志和退出码。预置故障用例只有在检出预期问题时才通过。另准备[接口回归所需的两个测试板提交](interface-analysis.md#回归)，缺少原生输入时该组会失败。

@@ -318,6 +318,79 @@ def via_drill_checks(records, circles, drill_names, min_gap, issue):
     return coverage, verified_hits
 
 
+def via_silk_clearance(inventory, inks, records, verified, minimum, issue, limitations):
+    """Measure finished legend against verified through-via lands, including tented holes."""
+    if not math.isfinite(minimum) or minimum < 0:
+        raise ValueError("via silk clearance must be finite and nonnegative")
+    report = {"requiredMm": minimum, "sides": {}}
+    for copper, silk in ((".gtl", ".gto"), (".gbl", ".gbo")):
+        rows = []
+        side = report["sides"][silk] = {
+            "checked": 0, "landContacts": 0, "drillContacts": 0, "belowGap": 0,
+            "minLandGapMm": None, "measurements": rows,
+        }
+        if silk not in inks:
+            limitations.append("Missing via silk layer " + silk)
+            continue
+        regions = parts(inks[silk])
+        side["emptyArtwork"] = not regions
+        tree = STRtree(regions)
+        # A via in a plane need not have an isolated copper island. Use the
+        # round flashed pad, not the boundary of the plane or the solder mask.
+        flashes = [
+            p for obj in GerberFile.from_string(inventory[copper]).objects
+            for p in obj.to_primitives(unit=MM)
+            if isinstance(p, gp.Circle) and p.polarity_dark
+        ]
+        centers = [Point(p.x, p.y) for p in flashes]
+        pads = STRtree(centers)
+        for record in records:
+            if id(record) not in verified:
+                continue
+            x, y, drill, _ = verified[id(record)]
+            pt = Point(x, y)
+            row = dict(net=record.net_name, positionMm=[x, y], drillMm=drill, layer=silk)
+            width = MM(record.w, record.unit) if record.w else 0
+            matches = {
+                (flashes[i].x, flashes[i].y, flashes[i].r)
+                for i in pads.query(pt, predicate="dwithin", distance=IPC_TOL)
+                if abs(2 * flashes[i].r - width) <= IPC_TOL + ROUNDING_EPS_MM
+            }
+            if len(matches) != 1 or (record.h and record.h != record.w):
+                issue("VIA_SILK_PAD_UNVERIFIED", **row, matches=len(matches))
+                continue
+            cx, cy, radius = matches.pop()
+            center = Point(cx, cy)
+            if radius <= drill / 2 + center.distance(pt):
+                issue("VIA_SILK_PAD_UNVERIFIED", **row, padMm=2 * radius)
+                continue
+            side["checked"] += 1
+            if not regions:
+                continue
+            region = regions[tree.nearest(center)]
+            land_gap = center.distance(region) - radius
+            drill_gap = pt.distance(regions[tree.nearest(pt)]) - drill / 2
+            closest = nearest_points(center, region)[1]
+            row.update(
+                padMm=2 * radius, padCenterMm=[cx, cy],
+                inkMm=[round(closest.x, 6), round(closest.y, 6)],
+                landGapMm=round(land_gap, 6), drillGapMm=round(drill_gap, 6),
+            )
+            rows.append(row)
+            side["drillContacts"] += int(drill_gap <= ROUNDING_EPS_MM)
+            if land_gap <= ROUNDING_EPS_MM:
+                side["landContacts"] += 1
+                issue("SILK_ON_VIA", **row)
+            elif land_gap + ROUNDING_EPS_MM < minimum:
+                side["belowGap"] += 1
+                issue("SILK_VIA_GAP", **row, requiredMm=minimum)
+            elif land_gap - minimum <= CHORD:
+                limitations.append(f"{silk} via {x},{y} within CAM chord tolerance")
+        if rows:
+            side["minLandGapMm"] = min(r["landGapMm"] for r in rows)
+    return report
+
+
 def run(
     gerber,
     ipc,
@@ -328,6 +401,7 @@ def run(
     inspect_barrel=None,
     inspect_geometry=None,
     via_gap_mm=0.20,
+    via_silk_mm=None,
 ):
     issues = []
     limitations = []
@@ -425,6 +499,7 @@ def run(
     cut = unary_union([h for h, _ in holes])
     if inspect_geometry is not None:
         inspect_geometry(board, cut)
+    inks = {}
     copper = []
     layer_trees = []
     offsets = []
@@ -446,11 +521,13 @@ def run(
         if index in (0, len(layers) - 1):
             suffix = "t" if index == 0 else "b"
             mask, silk = ".g" + suffix + "s", ".g" + suffix + "o"
+            if silk in inventory and (mask in inventory or via_silk_mm is not None):
+                inks[silk] = composed(inventory[silk])
             if mask not in inventory:
                 limitations.append("缺少阻焊层 " + mask)
             elif silk in inventory:
                 overlap = artwork.intersection(composed(inventory[mask])).intersection(
-                    composed(inventory[silk])
+                    inks[silk]
                 )
                 for region in parts(overlap):
                     if region.area > CHORD**2:
@@ -494,6 +571,11 @@ def run(
     via_coverage, verified_hits = via_drill_checks(
         records, round_drills, drill_names, via_gap_mm, issue
     )
+    extra_coverage = {}
+    if via_silk_mm is not None:
+        extra_coverage["viaSilk"] = via_silk_clearance(
+            inventory, inks, records, verified_hits, via_silk_mm, issue, limitations
+        )
     via_keys = list(set(verified_hits.values()))
     via_tree = STRtree([Point(x, y) for x, y, _, _ in via_keys])
     via_in_pad_probes = 0
@@ -732,6 +814,7 @@ def run(
         "coverage": {
             "orderedCopperLayers": layers,
             "viaDrills": via_coverage,
+            **extra_coverage,
             "testPoints": len(probes),
             "verifiedViaInPadProbes": via_in_pad_probes,
             "ipcMechanicalHoles": mechanical_records,
@@ -756,6 +839,10 @@ def main():
         default=0.20,
         help="minimum round via hole-edge spacing in mm (default 0.20)",
     )
+    ap.add_argument(
+        "--via-silk-mm", type=float,
+        help="check both legends against full round via lands, including tented vias (mm)",
+    )
     ap.add_argument("--preview-dir", type=Path)
     ap.add_argument("--fpc", type=Path)
     ap.add_argument("--layers", type=int, choices=(2, 4, 6))
@@ -770,6 +857,7 @@ def main():
                 args.layers,
                 args.preview_dir,
                 via_gap_mm=args.via_gap_mm,
+                via_silk_mm=args.via_silk_mm,
             )
             parser_notes = sorted(
                 {

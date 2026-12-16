@@ -8,6 +8,7 @@ import math
 import re
 import stat
 import struct
+import subprocess
 import sys
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -150,6 +151,51 @@ def walls(blob, name, axis):
     return total
 
 
+def verify_index(repo, archive, z, sums, extras):
+    """Compare staged Git blobs to a flat release without applying checkout filters."""
+    repo = repo.resolve()
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], check=True, capture_output=True,
+        ).stdout
+
+    require(not git("rev-parse", "--show-prefix").strip(), "expected repository root")
+    algorithm = git("rev-parse", "--show-object-format").decode().strip()
+    require(algorithm in ("sha1", "sha256"), "unsupported Git hash")
+    entries = {}
+    for line in git("ls-files", "--stage", "-z").split(b"\0"):
+        if not line:
+            continue
+        meta, name = line.split(b"\t", 1)
+        mode, digest, stage = meta.split()
+        name = safe(name.decode("utf-8"))
+        require(mode in (b"100644", b"100755") and stage == b"0", f"non-file or conflict: {name}")
+        entries[name] = digest.decode("ascii")
+
+    def match(name, stream, size):
+        h = hashlib.new(algorithm, b"blob %d\0" % size)
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+        require(h.hexdigest() == entries[name], f"index content differs: {name}")
+
+    archive_name = safe(archive.resolve().relative_to(repo).as_posix())
+    files = set(sums) | {"SHA256SUMS"}
+    require(archive_name not in files, "archive collides with member")
+    required = files | {archive_name}
+    allowed = {safe(x) for x in extras}
+    require(not required.intersection(allowed), "cannot exempt a release file")
+    missing = required - entries.keys()
+    extra = entries.keys() - required - allowed
+    require(not missing and not extra, f"missing from index: {sorted(missing)}, unexpected: {sorted(extra)}")
+    for name in sorted(files):
+        with z.open(name) as stream:
+            match(name, stream, z.getinfo(name).file_size)
+    with archive.open("rb") as stream:
+        match(archive_name, stream, archive.stat().st_size)
+    return len(required)
+
+
 def verify(
     archive,
     root=None,
@@ -159,11 +205,19 @@ def verify(
     viewer=None,
     substrate=None,
     axis="z",
+    flat=False,
+    git_index=None,
+    repo_only=(),
 ):
     report = {}
     with zipfile.ZipFile(archive) as z:
         prefix, sums = manifest(z)
         report["verifiedFiles"] = len(sums)
+        if flat or git_index:
+            require(not prefix, "expected SHA256SUMS at ZIP root")
+        require(git_index or not repo_only, "--repo-only needs --git-index")
+        if git_index:
+            report["matchedIndexFiles"] = verify_index(git_index, archive, z, sums, repo_only)
         if glb:
             require(glb in sums, f"missing {glb}")
             blob = z.read(prefix + glb)
@@ -223,6 +277,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--root", type=Path)
+    parser.add_argument("--flat", action="store_true", help="require files at ZIP root")
+    parser.add_argument("--git-index", type=Path, help="match flat release and archive to staged Git blobs")
+    parser.add_argument("--repo-only", action="append", default=[], help="allow an exact extra index path")
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--allow-change", action="append", dest="allow", default=[])
     parser.add_argument("--glb")
@@ -233,6 +290,7 @@ def main():
         report = verify(**vars(parser.parse_args()))
     except (
         OSError,
+        subprocess.CalledProcessError,
         RuntimeError,
         zipfile.BadZipFile,
         KeyError,

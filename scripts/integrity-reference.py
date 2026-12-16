@@ -6,8 +6,11 @@ import math
 import runpy
 import tempfile
 import warnings
+from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
+from shapely import STRtree, prepare
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 
@@ -51,6 +54,42 @@ def read_cam(files, artwork, collect, inspect_barrel=None, inspect_geometry=None
     return dfm, hashes, notes
 
 
+def line_parts(g):
+    if g.geom_type == "LineString" and g.length:
+        yield g
+    else:
+        for child in getattr(g, "geoms", []):
+            yield from line_parts(child)
+
+
+def connected_gaps(groups):
+    """Join touching raw projections across cuts. Do not bridge intervening copper."""
+    result = []
+    for (rule, net, signal, reference, kind), pieces in groups.items():
+        geometries = [g for _, g in pieces]
+        tree = STRtree(geometries)
+        seen = set()
+        for start in range(len(pieces)):
+            if start in seen:
+                continue
+            todo, members = [start], []
+            while todo:
+                index = todo.pop()
+                if index in seen:
+                    continue
+                seen.add(index)
+                members.append(index)
+                todo.extend(tree.query(geometries[index], predicate="intersects"))
+            gap = unary_union([geometries[k] for k in members])
+            result.append({
+                "ruleIndex": rule, "signalNet": net, "signalLayer": signal,
+                "referenceLayer": reference, "kind": kind,
+                "ids": sorted({pieces[k][0] for k in members}),
+                "lengthMm": gap.length, "boundsMm": list(gap.bounds),
+            })
+    return sorted(result, key=lambda row: -row["lengthMm"])
+
+
 def plane_checks(snap, specs, files):
     ordered = sorted(snap["stack"]["layers"], key=lambda layer: layer["zIndex"])
     copper = [layer["layerId"] for layer in ordered if layer["kind"] == "copper"]
@@ -73,10 +112,19 @@ def plane_checks(snap, specs, files):
             masks[key] = unary_union(
                 [g for g, ns in drawings[index[layer]] if net is None or ns == (net,)]
             )
+            prepare(masks[key])
         return masks[key]
 
+    @lru_cache(maxsize=None)
+    def expanded(layer):
+        # Snapshot-local cache: a named net and all copper are different masks.
+        artwork = geometry(layer, None).buffer(0.002)
+        prepare(artwork)
+        return artwork
+
+    gaps = defaultdict(list)
     all_evidence = []
-    for spec in specs:
+    for rule_index, spec in enumerate(specs):
         evidence = {}
         all_evidence.append(evidence)
         nets = set(spec.get("pair") or [spec.get("net")])
@@ -147,23 +195,41 @@ def plane_checks(snap, specs, files):
                         )
                 plane = geometry(ref, net)
                 row = {"net": net, "layer": ref, "marginMm": h, "continuous": None}
-                if not geometry(lid, None).buffer(0.002).covers(profile):
+                if not expanded(lid).covers(profile):
                     row["reason"] = "编辑器走线与信号层 Gerber 铜图未对齐"
                 elif not plane.covers(corridor):
                     missing = corridor.difference(geometry(ref, None))
+                    unconfirmed = corridor.difference(plane)
+                    # No via, pad or taper exclusions. Corridor area and centre
+                    # length are not interchangeable, even for straight traces.
+                    row.update(
+                        missingCopperAreaMm2=missing.area,
+                        missingReferenceAreaMm2=unconfirmed.area,
+                    )
+                    for kind, coverage in (
+                        ("missingCopper", geometry(ref, None)), ("missingReference", plane)
+                    ):
+                        line = profile.difference(coverage)
+                        row[kind + "LengthMm"] = line.length
+                        for piece in line_parts(line):
+                            gaps[rule_index, obj["net"], lid, ref, kind].append((obj["id"], piece))
                     if not missing.is_empty:
                         row.update(continuous=False, reason="参考层投影范围实际缺铜")
                     else:
-                        missing = corridor.difference(plane)
+                        missing = unconfirmed
                         row["reason"] = "IPC 无法证实整段为指定参考网络"
                     p = missing.representative_point()
                     row["positionMm"] = [p.x, p.y]
                 else:
-                    row["continuous"] = True
+                    row.update(
+                        continuous=True, missingCopperAreaMm2=0, missingReferenceAreaMm2=0,
+                        missingCopperLengthMm=0, missingReferenceLengthMm=0,
+                    )
                 evidence.setdefault(obj["id"], {})[str(ref)] = row
     return all_evidence, {
         "sha256": hashes,
         "ipcElectricalPoints": dfm["coverage"]["testPoints"],
         "layerOrder": artwork,
         "parserNotes": notes,
+        "connectedGaps": connected_gaps(gaps),
     }

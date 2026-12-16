@@ -119,3 +119,39 @@ with tempfile.TemporaryDirectory() as tmp:
     ]:
         pack(files, fault)
         test(1, text)
+
+
+# Git-only allowlists must not waive a mismatch of a file in the archive.
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp)
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=work, check=True, capture_output=True)
+
+    git("init", "-q")
+    (work / ".gitattributes").write_text("* -text\n")
+    sums = pack(files)
+    test(1, "ZIP root", "--flat")
+    with zipfile.ZipFile(work / "release.zip", "w") as z:
+        for k, v in {**files, "SHA256SUMS": sums.encode()}.items():
+            (work / k).write_bytes(v)
+            z.writestr(k, v)
+    test(0, "verifiedFiles", "--flat")
+    test(1, "needs --git-index", "--repo-only", "x")
+    git("add", ".")
+    test(1, ".gitattributes", "--git-index", ".")
+    check = ["--git-index", ".", "--repo-only", ".gitattributes"]
+    test(0, "matchedIndexFiles", *check)
+    test(1, "cannot exempt", *check, "--repo-only", "board.pcb")
+    (work / "board.pcb").write_bytes(b"changed")
+    git("add", "board.pcb")
+    (work / "board.pcb").write_bytes(files["board.pcb"])
+    test(1, "index content differs: board.pcb", *check, "--root", ".")
+    git("add", "board.pcb")
+    (work / "old").mkdir()
+    (work / "old/board.pcb").write_bytes(b"stale")
+    git("add", "old")
+    test(1, "old/board.pcb", *check)
+    git("rm", "--cached", "old/board.pcb")
+    git("rm", "--cached", "release.zip")
+    test(1, "missing from index: ['release.zip']", *check)

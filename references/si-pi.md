@@ -30,6 +30,8 @@ python3 -m venv .venv
 
 - **先看覆盖。** 报告保留 documentUuid、单位、原始 stack、逐层铜厚、受检几何计数、项目规格及 CAM 文件摘要。铜厚使用工程层的 thickness 和 unit。内外层的 oz 文本只作为原始资料保留。走线及焊盘 API 的 mil 坐标转换为 mm。采集前后比较同一 PCB 的源数据。项目缺少介质 Dk、参考面证据或活动 PCB 发生改变时，查看报告中的原因。
 - **定位阻抗。** 在 impedance 中按网络或差分对查看 sections。每段给出图元 ID、层、起止坐标、线宽、线对实际边间距、参考层、标称阻抗和数值余量。geometryChanges 定位宽度或间距变化。referenceGaps 的 observed.positionMm 是实际缺铜或无法确认区域内的一个坐标。连续参考面的阻抗估算不能描述缺口本身的三维阻抗。[模型假设、数值余量及独立校核](impedance-model.md)
+- **区分缺铜和网络未证实。** 在 referenceEvidence 中，missingCopperAreaMm2 是参考走廊没有铜的面积，missingReferenceAreaMm2 是不能证实为指定参考网络的面积，后者包含前者。对应的 LengthMm 数值只沿走线中心线计算。走廊边缘缺铜时中心线缺口可以为零。信号层未对齐时保留未知状态。
+- **定位连续缺口。** cam.connectedGaps 按有效规则序号（ruleIndex 从 0 开始）、网络、信号层、参考层和缺口类型分组。只合并接触或相交的中心线缺口，长度取几何并集，分叉包含各支，保留图元 ids 和 boundsMm。两种缺口有重叠，不能相加。此处未扣除过孔或焊盘避空。项目允许的局部过渡另附判据和坐标，保留原始投影。汇总为空时仍需检查逐段 continuous、走廊面积和覆盖。
 - **定位压降。** 在 power 中按网络看 loads 的实际电压与累计 dropMv。overBudgetSpans 标出从何处开始超过 maxDropMv、持续到哪里，以及两端累计压降。branches 按图元 ID 返回电阻、支路电流与层；电流正方向从 a 到 b。源、负载、分支、交点及过孔接触点自动作为节点。通孔按实际铜层中心间距逐段表示，超限孔段另给 layer、toLayer 及轴向 fraction。
 - **混合结果。** 退出码 0 表示所选检查通过，1 表示检出违规，2 表示有项目无法完成。若同时存在已证实超限与未覆盖项，hasLimitViolations 和 hasIncompleteChecks 可同时为 true。仍须查看逐段结果。CAM 参考面不可识别时，电源网络可独立出具结果。
 

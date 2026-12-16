@@ -117,6 +117,8 @@ def main():
     )
     checks.append(("channel-matrix-model", root / "channel-matrix.py", []))
     checks.append(("release-model", root / "release.py", []))
+    for name in ("sweep-history", "probe-history", "via-silk", "paste-windows"):
+        checks.append((name + "-model", root / (name + ".py"), []))
     results = {}
     for name, script, extra in checks:
         with (folder / (name + ".log")).open("w", encoding="utf-8") as log:
