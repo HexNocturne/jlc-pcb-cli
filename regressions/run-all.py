@@ -19,6 +19,11 @@ def main():
     folder.mkdir(parents=True, exist_ok=False)
     checks = [
         ("net-constraints", root / "net-constraints.py", []),
+        (
+            "schematic-pages",
+            root / "project-simulation/pages.py",
+            ["--out", str(folder / "schematic-pages")],
+        ),
         ("production", root / "production/run.py", ["--out", str(folder / "cam")]),
         (
             "via-drills",

@@ -1,6 +1,6 @@
 ---
 name: jlc-pcb-cli
-description: 使用嘉立创 EDA 专业版内置 CLI 设计、修改和核验 2/4/6 层 PCB。适用于原理图与布线、RMII 时序预算、RGMII 布线、USB-C 正反插与通孔反射、TDR 跨版对比、切面回算、差分阻抗与换层回流仿真、ADC 噪声及采样精度分析、同步总线约束、免费打样 DRC、按网络修复、Gerber 与 IPC 生产 DFM、FPC 方向、商城选型、SMT BOM/CPL、3D 预览、归档一致性和丝印检查。支持四层与六层板的受控阻抗、供电与回流压降分析，以及电源时序、负载阶跃、热预算和充电切换仿真。
+description: 使用嘉立创 EDA 专业版内置 CLI 设计、修改和核验 2/4/6 层 PCB。适用于原理图按功能分页、跨页网络与 PCB 关联核验、布线、RMII 时序预算、RGMII 布线、USB-C 正反插与通孔反射、TDR 跨版对比、切面回算、差分阻抗与换层回流仿真、ADC 噪声及采样精度分析、同步总线约束、免费打样 DRC、按网络修复、Gerber 与 IPC 生产 DFM、FPC 方向、商城选型、SMT BOM/CPL、3D 预览、归档一致性和丝印检查。支持四层与六层板的受控阻抗、供电与回流压降分析，以及电源时序、负载阶跃、热预算和充电切换仿真。
 ---
 
 # 用嘉立创 EDA CLI 绘制 PCB
@@ -44,6 +44,7 @@ CLI 操作和项目格式随版本变化。以本机命令帮助和 doc api为�
 
 从目标工程和选定器件的资料绑定引脚功能、拓扑、模型、限值和制造参数。将具体料号、封装引脚表、测试工况和预期值保存在对应的工程规格或回归夹具中。
 
+- **原理图功能分页**　按[功能分组与分页复核](references/schematic-pages.md)规划图页和位号归属。让配套电路跟随主器件，每页使用独立原生文件。按候选原生网表核对 Channel ID，用 [check-schematic-pages.py](scripts/check-schematic-pages.py) 比较分图前后的网表、未连接标记、ERC 和 PCB，再逐页复核文字与边框。
 - **选型与 SMT**　按[器件标准化与发布选型对账](references/layout-assembly.md#器件标准化与发布选型对账)用内置 CLI 对照商城、原理图、PCB 和原生 BOM 按位号核验。替代料先核对引脚、工况降额及相关功能，确认后回填，重跑 DRC、生产 DFM，重新生成同版 BOM/CPL 和装配预览。
 - **布局布线**　按同一指南从原理图或外部网表核对端点、固定件和禁布区，再调用内置路由器。
 - **字符丝印**　按[字符丝印排版与验收](references/layout-assembly.md#字符丝印排版与验收)运行 [check-silkscreen.py](scripts/check-silkscreen.py)，用同版 Gerber 按位号检查漏标、重标、面别、实际字高、笔画和露铜净距，再核对首脚、极性和实装后可读性。

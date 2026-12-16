@@ -28,6 +28,7 @@ session_id='替换为目标会话 ID'
 
 | 任务 | 输入与结果 |
 |---|---|
+| [原理图按功能分页](references/schematic-pages.md) | 用独立的位号清单核对各图页，比较原版与候选版的引脚、跨页网络、Channel ID、未连接标记、ERC 和 PCB。输出位号与网络的图页索引。 |
 | [制造规则与打样预检](references/pcb-design.md) | 自动识别层数和铜厚，检查线宽线距、孔径与盘径、板边退铜，并区分几何违规和潜在加价项。实际优惠资格按下单时的工艺组合核对。 |
 | [布局布线与贴装](references/layout-assembly.md) | 核对封装、引脚、网络和机械约束。通过 EDA CLI 查询并回填已确认的商城料号，从同版 BOM、CPL 和 CAM 生成订单文件、贴装预览及分工清单，按目标服务复核库存和贴装资格。 |
 | [字符丝印](references/layout-assembly.md#用内置-cli-自动检查位号)与[确认后修复](references/layout-assembly.md#确认后修复字符丝印) | 按位号和坐标报告漏标、重标、面别、字高、笔画及露铜净距。预览修改并确认后，在工程副本写入并复验生产文件。 |
@@ -67,6 +68,8 @@ export JLC_INTERFACE_REPO="/path/to/stm32h7-eth-daq"
 ```
 
 回归覆盖普通细线与受控阻抗线、镜像 FPC、Gerber 断铜、四层和六层供回流修复，以及保存回执丢失后的撤销。工程仿真回归用同一入口验证两份原生工程和仅改配置的第三种拓扑，并覆盖限值超标和引脚漂移。三页双 PCB 回归另行校验跨页网络、目标板及铜文件归属。压降结果是给定工况下的静态计算值，报告同时保留最低电压门限和网格敏感度。
+
+单独运行原理图分页回归时使用 `python3 regressions/project-simulation/pages.py --cli "$eda_cli" --out work/pages-001`。该组用内置 CLI 验证从单页到双页的分组，以及多板工程中的目标选择。另以错页、重复位号、改网、关联编号错误和布局变化测试检查器。
 
 以下各组均已纳入完整回归，也可以独立离线运行。通道和切面检查只用 Python 标准库，归档检查还需要 Git，过孔丝印和[锡膏窗口检查](references/production-verification.md#复核定制锡膏窗口)使用上面的 CAM 环境。
 
